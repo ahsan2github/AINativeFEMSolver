@@ -47,6 +47,12 @@ echo. >> "%LOG%"
 echo ==== configure >> "%LOG%"
 "%CMAKE%" -S "%SRC%" -B "%BUILD%" -G "Visual Studio 17 2022" -A x64 %PYARG% >> "%LOG%" 2>&1
 echo CONFIGURE_EXIT=%errorlevel% >> "%LOG%"
+rem No python on PATH: use the interpreter CMake found (it built pyfem3d for that one).
+if not "%PYEXE%"=="" goto :build
+for /f "tokens=2 delims==" %%p in ('findstr /b /c:"Python_EXECUTABLE:" "%BUILD%\CMakeCache.txt" 2^>nul') do set "PYEXE=%%p"
+if "%PYEXE%"=="" for /f "tokens=2 delims==" %%p in ('findstr /b /c:"_Python_EXECUTABLE:" "%BUILD%\CMakeCache.txt" 2^>nul') do set "PYEXE=%%p"
+if not "%PYEXE%"=="" echo Python from the CMake cache: %PYEXE% >> "%LOG%"
+:build
 
 echo [4/6] Building (first build takes a few minutes)...
 echo. >> "%LOG%"
