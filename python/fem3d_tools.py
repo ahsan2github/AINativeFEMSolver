@@ -48,11 +48,26 @@ def _import_pyfem3d():
     candidates = [os.environ.get("PYFEM3D_PATH", "")]
     for build in (ROOT / "build", ROOT.parent / "FEM3D-build", ROOT.parent / "build", Path.home() / "build"):
         candidates += [build / "src", build / "src" / "Release", build / "src" / "RelWithDebInfo", build / "src" / "Debug"]
+    # Match only the compiled module itself: MSVC also leaves a 'pyfem3d.dir' folder of object files
+    # in build/src, which a bare "pyfem3d*" glob would pick before build/src/Release.
+    tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
+    found_other = []
     for c in candidates:
-        if c and Path(c).is_dir() and any(Path(c).glob("pyfem3d*")):
-            sys.path.insert(0, str(c))
-            import pyfem3d
-            return pyfem3d
+        if not c or not Path(c).is_dir():
+            continue
+        modules = [m for m in Path(c).glob("pyfem3d*") if m.is_file() and m.suffix in (".pyd", ".so")]
+        if not modules:
+            continue
+        if not any(tag in m.name or m.name in ("pyfem3d.pyd", "pyfem3d.so") for m in modules):
+            found_other += [str(m) for m in modules]
+            continue
+        sys.path.insert(0, str(c))
+        import pyfem3d
+        return pyfem3d
+    if found_other:
+        raise ImportError(f"pyfem3d was built for another Python version ({', '.join(found_other)}), but this is "
+                          f"Python {sys.version_info.major}.{sys.version_info.minor} ({sys.executable}). Run with "
+                          "the Python it was built for, or rebuild with -DPython_EXECUTABLE=<this python.exe>")
     raise ImportError("pyfem3d not found: build the project (cmake --build build) or set PYFEM3D_PATH "
                       "to the folder that contains pyfem3d*.pyd / pyfem3d*.so")
 

@@ -1,0 +1,6 @@
+A 20 x 10 x 3 mm steel plate has a through bolt hole of radius 2.5 mm whose axis is vertical (along the 3 mm thickness) and passes through x = 17 mm, y = 5 mm. Use a 0.5 mm voxel size.
+Steel: conductivity 14 W/(m K), density 7900 kg/m^3, specific heat 480 J/(kg K); conductivity rises 0.12 % per K and specific heat 0.04 % per K, both relative to 20 degC.
+The bottom face is held at 20 degC. The top face loses heat by convection with h = 20 W/(m^2 K) to 20 degC air, and the bolt hole wall with h = 10 W/(m^2 K) to 20 degC air.
+A 50 W laser with a 1 mm beam radius, absorbed in the top 0.5 mm, starts on the top face at x = 2 mm, y = 5 mm and moves in +x at 6 mm/s, switching off at t = 2 s.
+The plate starts at 20 degC. Simulate 4 s with a 0.05 s time step, saving every 4th step.
+Report: the peak temperature at t = 2 s; the highest temperature the bolt hole wall reaches over the whole run; the heat flow through the bottom face at t = 2 s; and the energy balance at t = 2 s. Export the results to VTK at output/plate.
