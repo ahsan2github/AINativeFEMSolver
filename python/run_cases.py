@@ -1,12 +1,13 @@
 """Pick a heat-transfer case, send it to the local LLM in Jan, and let it solve it with the FEM3D tools.
 
 Run from anywhere (with the Python the .pyd was built for):
-    C:\\Users\\ahsan\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe python\\run_plate.py          # menu
-    ...python.exe python\\run_plate.py 1              # case by number
-    ...python.exe python\\run_plate.py bar_fixed_ends  # case by name
-    ...python.exe python\\run_plate.py --list         # list the cases
+    C:\\Users\\ahsan\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe python\\run_cases.py          # menu
+    ...python.exe python\\run_cases.py 1              # case by number
+    ...python.exe python\\run_cases.py bar_fixed_ends  # case by name
+    ...python.exe python\\run_cases.py --list         # list the cases
 
 Each simple case has a hand solution, printed after the run so you can check the model's numbers.
+After the run the script exports the results itself to OUTPUT_BASE/output/<case name>/<case name>.pvd.
 The hand solution is NOT sent to the model. To add a case, add an entry to CASES.
 """
 import datetime as dt
@@ -27,6 +28,7 @@ MAX_TOKENS = 8192                                 # per reply, thinking included
 MAX_TURNS = 30
 NO_THINK = False                                  # True appends /no_think (shorter Qwen3 replies)
 NO_ONEOF = False                                  # True if Jan rejects 'oneOf' in the tool schemas
+OUTPUT_BASE = Path(r"C:\Users\ahsan\Desktop")  # results go to OUTPUT_BASE/output/<case name>/
 # ----------------------------------------------------------------------------------------
 
 # Common bar: 100 x 10 x 10 mm aluminium, k = 200 W/(m K), A = 1e-4 m^2, L = 0.1 m
@@ -114,7 +116,7 @@ CASES = {
             "The plate starts at 20 degC. Simulate 4 s with a 0.05 s time step, saving every 4th step. "
             "Report: the peak temperature at t = 2 s; the highest temperature the bolt hole wall reaches over "
             "the whole run; the heat flow through the bottom face at t = 2 s; and the energy balance at "
-            "t = 2 s. Export the results to VTK at output/plate."),
+            "t = 2 s."),
         "reference": (
             "From examples/plate_laser.json: peak 923.158 K at t = 2 s; bolt hole max 891.077 K at t = 2 s;\n"
             "bottom heat flow -41.511 W at t = 2 s; generated 42.37 W, stored 0.688 W, imbalance ~1e-13."),
@@ -146,7 +148,8 @@ def main(argv: list[str]) -> int:
         return 0
     name = pick_case(argv[0] if argv else None)
     case = CASES[name]
-    os.chdir(ROOT)                                # so output/... paths land in FEM3D/output
+    os.chdir(ROOT)                                # relative paths the model might use land in FEM3D
+    case_dir = OUTPUT_BASE / "output" / name
     problem = case["problem"]
     print(f"\n=== {name}: {case['title']}\n\nProblem:\n{problem}\n")
 
@@ -156,6 +159,14 @@ def main(argv: list[str]) -> int:
 
     agent = Agent(client, max_turns=MAX_TURNS, no_oneof=NO_ONEOF, no_think=NO_THINK, log_path=log_path)
     result = agent.run(problem)
+
+    # Export here rather than asking the model, so every case lands in its own folder.
+    case_dir.mkdir(parents=True, exist_ok=True)
+    reply = agent.runner.call("export_vtk", {"path": str(case_dir / name)})
+    if reply["ok"]:
+        print(f"\nVTK: {case_dir / name}.pvd  ({len(reply['result']['files']) - 1} .vtu files)")
+    else:
+        print(f"\nVTK export skipped: {reply['error']}")
 
     print("\n--- Hand solution (for checking; not shown to the model) ---")
     print(case["reference"])
