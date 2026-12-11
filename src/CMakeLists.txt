@@ -9,16 +9,29 @@ list(REMOVE_ITEM FEM3D_SOURCES
     "${CMAKE_CURRENT_SOURCE_DIR}/bindings.cpp"
 )
 
+# Collect all headers so they are listed (and grouped) in Visual Studio projects.
+file(GLOB_RECURSE FEM3D_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/include/*.h"
+    "${CMAKE_SOURCE_DIR}/include/*.hpp"
+    "${CMAKE_SOURCE_DIR}/include/*.hh"
+)
+
 # Skeleton phase: with no implementation files yet, expose fem3d as an
 # interface library. Once a .cpp is added, this becomes a real static library.
 if(FEM3D_SOURCES)
-    add_library(fem3d STATIC ${FEM3D_SOURCES})
+    add_library(fem3d STATIC ${FEM3D_SOURCES} ${FEM3D_HEADERS})
     set_target_properties(fem3d PROPERTIES POSITION_INDEPENDENT_CODE ON)  # linkable into the Python module
     set(FEM3D_SCOPE PUBLIC)
 else()
     add_library(fem3d INTERFACE)
+    target_sources(fem3d INTERFACE ${FEM3D_HEADERS})
     set(FEM3D_SCOPE INTERFACE)
 endif()
+
+# Organize headers and sources into separate Visual Studio filter folders so
+# both are visible in the generated solution.
+source_group(TREE "${CMAKE_SOURCE_DIR}/include" PREFIX "Header Files" FILES ${FEM3D_HEADERS})
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "Source Files" FILES ${FEM3D_SOURCES})
 
 target_include_directories(fem3d ${FEM3D_SCOPE}
     "${CMAKE_SOURCE_DIR}/include"

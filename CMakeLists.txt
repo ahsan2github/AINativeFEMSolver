@@ -42,6 +42,7 @@ file(GLOB FEM3D_MAIN_SOURCE CONFIGURE_DEPENDS
 )
 if(FEM3D_MAIN_SOURCE)
     add_executable(fem3d_exe ${FEM3D_MAIN_SOURCE})
+    source_group(TREE "${CMAKE_SOURCE_DIR}/src" PREFIX "Source Files" FILES ${FEM3D_MAIN_SOURCE})
     target_link_libraries(fem3d_exe PRIVATE fem3d)
 endif()
 
@@ -55,8 +56,14 @@ file(GLOB_RECURSE FEM3D_TEST_SOURCES CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/tests/*.cpp"
     "${CMAKE_SOURCE_DIR}/tests/*.cc"
 )
+file(GLOB_RECURSE FEM3D_TEST_HEADERS CONFIGURE_DEPENDS
+    "${CMAKE_SOURCE_DIR}/tests/*.h"
+    "${CMAKE_SOURCE_DIR}/tests/*.hpp"
+)
 if(FEM3D_TEST_SOURCES)
-    add_executable(fem3d_tests ${FEM3D_TEST_SOURCES})
+    add_executable(fem3d_tests ${FEM3D_TEST_SOURCES} ${FEM3D_TEST_HEADERS})
+    source_group(TREE "${CMAKE_SOURCE_DIR}/tests" PREFIX "Header Files" FILES ${FEM3D_TEST_HEADERS})
+    source_group(TREE "${CMAKE_SOURCE_DIR}/tests" PREFIX "Source Files" FILES ${FEM3D_TEST_SOURCES})
     target_link_libraries(fem3d_tests PRIVATE
         fem3d
         GTest::gtest_main
