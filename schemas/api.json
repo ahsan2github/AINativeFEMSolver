@@ -1,0 +1,1217 @@
+{
+  "name": "fem3d",
+  "version": "0.2.0",
+  "description": "Tools for 3D heat-conduction simulation on a voxel mesh. Build the geometry, assign a material, apply boundary conditions and heat sources, solve (steady or transient), then query results. Calls are executed in order on one model.",
+  "units": {
+    "length": "m",
+    "temperature": "K",
+    "time": "s",
+    "conductivity": "W/(m K)",
+    "density": "kg/m^3",
+    "specific_heat": "J/(kg K)",
+    "heat_flux": "W/m^2",
+    "heat_transfer_coefficient": "W/(m^2 K)",
+    "power": "W",
+    "power_density": "W/m^3"
+  },
+  "conventions": [
+    "All values are SI. Convert mm to m (3 mm = 0.003) and degrees Celsius to kelvin (20 C = 293.15 K) before calling.",
+    "Points and vectors are arrays [x, y, z] in m.",
+    "Positive heat flux and positive heat flow mean heat going INTO the part.",
+    "Surface names: after the geometry is built, the surfaces are 'exterior', 'xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax' (aliases 'left', 'right', 'front', 'back', 'bottom', 'top'), one surface per named cut, and any surface made with define_surface. Call describe_model to list them.",
+    "Surfaces without a boundary condition are insulated (no heat flow).",
+    "A steady solve needs at least one fix_temperature or add_convection, otherwise the temperature is undetermined."
+  ],
+  "workflow": [
+    "create_voxel_grid",
+    "subtract_box / subtract_cylinder / subtract_sphere (optional)",
+    "set_material (or set_material_table)",
+    "describe_model / define_surface (optional)",
+    "fix_temperature / add_heat_flux / add_convection / add_volume_heat_source / add_moving_heat_source",
+    "set_initial_temperature (transient)",
+    "solve_steady or solve_transient",
+    "query_temperature / query_heat_flow / export_vtk"
+  ],
+  "functions": [
+    {
+      "name": "create_voxel_grid",
+      "group": "geometry",
+      "description": "Start a new model: a solid rectangular block of size [Lx, Ly, Lz] filled with cubic voxels. Replaces any previous model. The number of voxels per direction is size / voxel_size, rounded.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "size": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Block dimensions [Lx, Ly, Lz] in m."
+          },
+          "voxel_size": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Edge length of one cubic voxel in m. Smaller is more accurate but slower."
+          },
+          "origin": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "default": [
+              0,
+              0,
+              0
+            ],
+            "description": "Position of the minimum corner in m."
+          }
+        },
+        "required": [
+          "size",
+          "voxel_size"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "voxels": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "[nx, ny, nz]"
+          },
+          "actual_size": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Block size after rounding to whole voxels, m."
+          }
+        }
+      }
+    },
+    {
+      "name": "subtract_box",
+      "group": "geometry",
+      "description": "Remove all voxels whose centers lie inside an axis-aligned box (a pocket, slot, notch or step). The new faces become a surface with the given name.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "Name of the cut and of the surface it creates, e.g. 'slot'."
+          },
+          "min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Minimum corner [x, y, z] in m."
+          },
+          "max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Maximum corner [x, y, z] in m."
+          }
+        },
+        "required": [
+          "name",
+          "min",
+          "max"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed_voxels": {
+            "type": "integer"
+          },
+          "remaining_voxels": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "subtract_cylinder",
+      "group": "geometry",
+      "description": "Remove a cylinder running through the whole block along one axis (a through hole). The hole wall becomes a surface with the given name.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "Name of the hole and its surface, e.g. 'bolt_hole'."
+          },
+          "center": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Any point on the cylinder axis [x, y, z] in m. The coordinate along the axis is ignored."
+          },
+          "axis": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "Direction of the cylinder axis."
+          },
+          "radius": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Radius in m."
+          }
+        },
+        "required": [
+          "name",
+          "center",
+          "axis",
+          "radius"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed_voxels": {
+            "type": "integer"
+          },
+          "remaining_voxels": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "subtract_sphere",
+      "group": "geometry",
+      "description": "Remove a sphere (an internal void or a spherical dimple). The new faces become a surface with the given name.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "Name of the cut and its surface, e.g. 'void'."
+          },
+          "center": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Center [x, y, z] in m."
+          },
+          "radius": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Radius in m."
+          }
+        },
+        "required": [
+          "name",
+          "center",
+          "radius"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed_voxels": {
+            "type": "integer"
+          },
+          "remaining_voxels": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_material",
+      "group": "material",
+      "description": "Assign a material to the whole part, or only to the voxels inside a box region. Properties may vary linearly with temperature: value(T) = value * (1 + coefficient * (T - reference_temperature)). Leave coefficients at 0 for constant properties. specific_heat is required for transient analysis.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Material name, e.g. 'steel'."
+          },
+          "conductivity": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Thermal conductivity k at the reference temperature, W/(m K)."
+          },
+          "density": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Density, kg/m^3."
+          },
+          "specific_heat": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Specific heat c at the reference temperature, J/(kg K)."
+          },
+          "conductivity_temperature_coefficient": {
+            "type": "number",
+            "default": 0,
+            "description": "Relative change of k per kelvin, 1/K."
+          },
+          "specific_heat_temperature_coefficient": {
+            "type": "number",
+            "default": 0,
+            "description": "Relative change of c per kelvin, 1/K."
+          },
+          "reference_temperature": {
+            "type": "number",
+            "default": 293.15,
+            "description": "Temperature at which conductivity and specific_heat are given, K."
+          },
+          "region_min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Optional: minimum corner of the region that gets this material, m. Omit for the whole part."
+          },
+          "region_max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Optional: maximum corner of the region, m."
+          }
+        },
+        "required": [
+          "name",
+          "conductivity"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "voxels_assigned": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_material_table",
+      "group": "material",
+      "description": "Assign a material whose properties are given as tables over temperature (linear interpolation, constant beyond the ends). Use this when the user gives property values at several temperatures.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "temperatures": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "description": "Table temperatures in K, increasing."
+          },
+          "conductivity": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minItems": 2,
+            "description": "k at each table temperature, W/(m K)."
+          },
+          "specific_heat": {
+            "type": "array",
+            "items": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            "minItems": 2,
+            "description": "Optional: c at each table temperature, J/(kg K). Required for transient analysis."
+          },
+          "density": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Density, kg/m^3 (constant)."
+          },
+          "region_min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          },
+          "region_max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "name",
+          "temperatures",
+          "conductivity"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "voxels_assigned": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "describe_model",
+      "group": "inspection",
+      "description": "Summarize the current model: dimensions, voxel and node counts, materials, every surface (name, aliases, description, area, center, outward normal), boundary conditions, heat sources and whether results exist. Call it to find the right surface name.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "bounding_box_min": {
+            "type": "array"
+          },
+          "bounding_box_max": {
+            "type": "array"
+          },
+          "voxel_size": {
+            "type": "number"
+          },
+          "voxels": {
+            "type": "integer"
+          },
+          "nodes": {
+            "type": "integer"
+          },
+          "materials": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "surfaces": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "aliases": {
+                  "type": "array"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "faces": {
+                  "type": "integer"
+                },
+                "area": {
+                  "type": "number"
+                },
+                "center": {
+                  "type": "array"
+                },
+                "normal": {
+                  "type": "array"
+                }
+              }
+            }
+          },
+          "boundary_conditions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "heat_sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "initial_temperature": {
+            "type": "number"
+          },
+          "results": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "define_surface",
+      "group": "inspection",
+      "description": "Create a named surface from part of an existing surface, for boundary conditions on a patch. by='box': faces whose centers lie in [min, max]. by='plane': faces lying on the plane axis = coordinate. by='normal': faces whose outward normal is within angle_tolerance of direction. by='near_point': faces whose centers are within radius of point.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "Name of the new surface, e.g. 'heater_pad'."
+          },
+          "by": {
+            "type": "string",
+            "enum": [
+              "box",
+              "plane",
+              "normal",
+              "near_point"
+            ]
+          },
+          "from_surface": {
+            "type": "string",
+            "default": "exterior",
+            "description": "Surface to select from."
+          },
+          "min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "by='box': minimum corner, m."
+          },
+          "max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "by='box': maximum corner, m."
+          },
+          "axis": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y",
+              "z"
+            ],
+            "description": "by='plane': axis normal to the plane."
+          },
+          "coordinate": {
+            "type": "number",
+            "description": "by='plane': plane position along axis, m."
+          },
+          "direction": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "by='normal': outward direction, e.g. [0, 0, 1] for upward-facing faces."
+          },
+          "angle_tolerance": {
+            "type": "number",
+            "default": 1,
+            "description": "by='normal': allowed angle in degrees."
+          },
+          "point": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "by='near_point': center point, m."
+          },
+          "radius": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "by='near_point': selection radius, m."
+          }
+        },
+        "required": [
+          "name",
+          "by"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "aliases": {
+            "type": "array"
+          },
+          "description": {
+            "type": "string"
+          },
+          "faces": {
+            "type": "integer"
+          },
+          "area": {
+            "type": "number"
+          },
+          "center": {
+            "type": "array"
+          },
+          "normal": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "fix_temperature",
+      "group": "boundary",
+      "description": "Hold a surface at a fixed temperature (e.g. clamped to a cold plate, held in a bath, a heater at set temperature).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "description": "Surface name."
+          },
+          "temperature": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Temperature, K."
+          }
+        },
+        "required": [
+          "surface",
+          "temperature"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "number"
+          },
+          "nodes": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "add_heat_flux",
+      "group": "boundary",
+      "description": "Apply a uniform heat flux on a surface. Give either flux (W/m^2) or power (total W, spread uniformly over the surface area). Positive heats the part, negative cools it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "description": "Surface name."
+          },
+          "flux": {
+            "type": "number",
+            "description": "Heat flux into the part, W/m^2."
+          },
+          "power": {
+            "type": "number",
+            "description": "Total heat into the part through this surface, W. Alternative to flux."
+          }
+        },
+        "required": [
+          "surface"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "flux"
+            ]
+          },
+          {
+            "required": [
+              "power"
+            ]
+          }
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "number"
+          },
+          "flux": {
+            "type": "number"
+          },
+          "power": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "add_convection",
+      "group": "boundary",
+      "description": "Convective cooling (or heating) to a surrounding fluid: heat leaving = h * (T - ambient_temperature). Typical h: still air 5-25, forced air 25-250, water 500-10000 W/(m^2 K).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string",
+            "description": "Surface name."
+          },
+          "h": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Heat transfer coefficient, W/(m^2 K)."
+          },
+          "ambient_temperature": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Fluid temperature, K."
+          }
+        },
+        "required": [
+          "surface",
+          "h",
+          "ambient_temperature"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "area": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "add_volume_heat_source",
+      "group": "source",
+      "description": "Internal heat generation (Joule heating, a chip, a chemical reaction) in the whole part or in a box region. Give either power_density (W/m^3) or power (total W, spread uniformly over the region volume). Active between start_time and end_time in transient runs.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Label for the source, e.g. 'chip'."
+          },
+          "power_density": {
+            "type": "number",
+            "description": "Heat generated per volume, W/m^3."
+          },
+          "power": {
+            "type": "number",
+            "description": "Total generated heat, W. Alternative to power_density."
+          },
+          "region_min": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Optional: minimum corner of the source region, m. Omit for the whole part."
+          },
+          "region_max": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Optional: maximum corner, m."
+          },
+          "start_time": {
+            "type": "number",
+            "default": 0,
+            "description": "s (transient only)."
+          },
+          "end_time": {
+            "type": "number",
+            "description": "s (transient only). Omit for always on."
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "oneOf": [
+          {
+            "required": [
+              "power_density"
+            ]
+          },
+          {
+            "required": [
+              "power"
+            ]
+          }
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "volume": {
+            "type": "number"
+          },
+          "power": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "add_moving_heat_source",
+      "group": "source",
+      "description": "A heat source moving in a straight line at constant speed, such as a laser, electron beam or welding torch scanning a surface. Gaussian in the plane normal to depth_direction (beam radius = 1/e^2 radius), uniform over the given depth below the surface it enters. Starts at start_point at start_time, moves with velocity until end_time.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Label, e.g. 'laser'."
+          },
+          "power": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Absorbed power, W."
+          },
+          "start_point": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Beam center on the surface at start_time, m."
+          },
+          "velocity": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "Scan velocity [vx, vy, vz], m/s."
+          },
+          "beam_radius": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "1/e^2 radius, m. Should span at least 2 voxels."
+          },
+          "depth": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Heated depth below the surface, m. At least one voxel."
+          },
+          "depth_direction": {
+            "type": "string",
+            "enum": [
+              "-x",
+              "+x",
+              "-y",
+              "+y",
+              "-z",
+              "+z"
+            ],
+            "default": "-z",
+            "description": "Direction pointing into the part from the heated surface. '-z' = beam comes from above onto the top."
+          },
+          "start_time": {
+            "type": "number",
+            "default": 0,
+            "description": "s."
+          },
+          "end_time": {
+            "type": "number",
+            "description": "s. Omit to run until the end of the simulation."
+          }
+        },
+        "required": [
+          "name",
+          "power",
+          "start_point",
+          "velocity",
+          "beam_radius",
+          "depth"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "path_end": {
+            "type": "array"
+          },
+          "power": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_initial_temperature",
+      "group": "boundary",
+      "description": "Uniform temperature of the whole part at time 0 (transient), also used as the starting guess for steady solves. Default 293.15 K.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "temperature": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "K."
+          }
+        },
+        "required": [
+          "temperature"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "remove_condition",
+      "group": "boundary",
+      "description": "Remove all boundary conditions on a surface, or a heat source by its name. Use it to correct a mistake.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "Surface name or heat-source name."
+          }
+        },
+        "required": [
+          "target"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    {
+      "name": "set_solver_options",
+      "group": "solver",
+      "description": "Optional numerical settings. The defaults work for most problems; use method='picard' if Newton fails to converge on strongly temperature-dependent materials.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "newton",
+              "picard"
+            ],
+            "default": "newton"
+          },
+          "linear_solver": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "sparse_lu",
+              "ldlt",
+              "bicgstab",
+              "cg"
+            ],
+            "default": "auto"
+          },
+          "relative_tolerance": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "default": 1e-10
+          },
+          "max_iterations": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 30
+          },
+          "lumped_capacity": {
+            "type": "boolean",
+            "default": false,
+            "description": "Lumped heat capacity (smoother, less oscillation for very small time steps)."
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "solve_steady",
+      "group": "solve",
+      "description": "Solve for the steady-state (long-time, equilibrium) temperature.",
+      "parameters": {
+        "type": "object",
+        "properties": {}
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "iterations": {
+            "type": "integer"
+          },
+          "min_temperature": {
+            "type": "number"
+          },
+          "max_temperature": {
+            "type": "number"
+          },
+          "wall_time": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "solve_transient",
+      "group": "solve",
+      "description": "Solve the time-dependent temperature from the initial temperature up to end_time (backward Euler). The time step is reduced automatically if needed. Results at every saved step are kept for queries.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "end_time": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Simulated duration, s."
+          },
+          "time_step": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Time step, s. A moving source should move less than one beam radius per step."
+          },
+          "save_every": {
+            "type": "integer",
+            "minimum": 1,
+            "default": 1,
+            "description": "Keep results every n steps (the last step is always kept)."
+          }
+        },
+        "required": [
+          "end_time",
+          "time_step"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "integer"
+          },
+          "saved_steps": {
+            "type": "integer"
+          },
+          "newton_iterations": {
+            "type": "integer"
+          },
+          "final_time": {
+            "type": "number"
+          },
+          "max_temperature": {
+            "type": "number"
+          },
+          "time_of_max_temperature": {
+            "type": "number"
+          },
+          "wall_time": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "query_temperature",
+      "group": "results",
+      "description": "Temperature result. stat='max'/'min'/'mean' over the whole part or one surface; stat='at_point' at a point. For transient results, time selects the saved step nearest to it (default: last); over_time=true returns the value at every saved step instead.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "stat": {
+            "type": "string",
+            "enum": [
+              "max",
+              "min",
+              "mean",
+              "at_point"
+            ]
+          },
+          "surface": {
+            "type": "string",
+            "description": "Optional: restrict max/min/mean to this surface."
+          },
+          "point": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 3,
+            "maxItems": 3,
+            "description": "stat='at_point': location, m."
+          },
+          "time": {
+            "type": "number",
+            "description": "Transient: time of interest, s."
+          },
+          "over_time": {
+            "type": "boolean",
+            "default": false,
+            "description": "Transient: return the history [[t, value], ...]."
+          }
+        },
+        "required": [
+          "stat"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "number",
+            "description": "K"
+          },
+          "location": {
+            "type": "array",
+            "description": "Position of the max/min, m."
+          },
+          "time": {
+            "type": "number"
+          },
+          "history": {
+            "type": "array"
+          }
+        }
+      }
+    },
+    {
+      "name": "query_heat_flow",
+      "group": "results",
+      "description": "Total heat flow through a surface, W, positive INTO the part. Works for fixed-temperature, convection and flux surfaces (insulated surfaces give 0). Use it for 'how much heat goes into the cold plate' (answer is the negative of the value).",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "surface": {
+            "type": "string"
+          },
+          "time": {
+            "type": "number",
+            "description": "Transient: time of interest, s (default: last)."
+          }
+        },
+        "required": [
+          "surface"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "heat_flow": {
+            "type": "number",
+            "description": "W, positive into the part"
+          },
+          "time": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "query_energy_balance",
+      "group": "results",
+      "description": "Check of the solution: heat in through each surface, heat generated by sources, heat stored (transient) and the imbalance. Use it to verify a result before reporting it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "time": {
+            "type": "number",
+            "description": "Transient: time of interest, s (default: last). Values are rates in W at that time."
+          }
+        }
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "surfaces": {
+            "type": "object"
+          },
+          "generated": {
+            "type": "number"
+          },
+          "stored": {
+            "type": "number"
+          },
+          "imbalance": {
+            "type": "number"
+          },
+          "relative_imbalance": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    {
+      "name": "export_vtk",
+      "group": "results",
+      "description": "Write the results to VTK files for ParaView: one .vtu file per saved step (temperature and heat flux) plus a .pvd file listing them with their times.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "Output file prefix, e.g. 'output/plate'."
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "returns": {
+        "type": "object",
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": {
+    "description": "A failed call returns {\"ok\": false, \"function\": <name>, \"error\": <message>}. Messages say what is wrong and what is allowed, e.g. \"Unknown surface 'topp'. Available: exterior; xmax (right); ...\". Fix the call and retry; earlier successful calls stay in effect. A successful call returns {\"ok\": true, \"function\": <name>, \"result\": {...}}; read any 'warnings' in the result."
+  }
+}
