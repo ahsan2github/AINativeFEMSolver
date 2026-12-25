@@ -1,0 +1,81 @@
+#pragma once
+// Unstructured mesh with named face sets for boundary conditions. Every element has its own type, so
+// hexahedra, prisms, pyramids and tetrahedra can be mixed. Neighbours must share whole faces with the
+// same nodes: a quadrilateral cannot meet triangles (use pyramids between), nor Tet4 meet Tet10.
+#include <map>
+#include <string>
+#include <vector>
+
+#include "element.h"
+#include "types.h"
+
+namespace fem3d {
+
+// A boundary face: element e, local face index of that element.
+struct Face {
+  Index elem;
+  int local;
+};
+
+// Geometry summary of a named face set (used for model descriptions given to the LLM).
+struct FaceSetInfo {
+  std::string name;
+  std::string description;   // e.g. "outer face at z = 0.01, normal +z" or "surface of cut 'bolt_hole'"
+  Index numFaces = 0;
+  Real area = 0;
+  Vec3 centroid = Vec3::Zero();
+  Vec3 meanNormal = Vec3::Zero();   // area-weighted, not normalized: |meanNormal| < 1 means curved/mixed
+};
+
+class Mesh {
+ public:
+  std::vector<Vec3> nodes;
+  std::vector<int> material;     // material id per element
+
+  Index numNodes() const { return static_cast<Index>(nodes.size()); }
+  Index numElems() const { return static_cast<Index>(typeOf_.size()); }
+  // Appends an element with type.numNodes() node ids; returns its id.
+  Index addElement(const Element& type, const Index* nodeIds, int materialId = 0);
+
+  const Element& elem(Index e) const { return *types_[typeOf_[e]]; }
+  int nen(Index e) const { return static_cast<int>(offset_[e + 1] - offset_[e]); }
+  const Index* elemNodes(Index e) const { return conn_.data() + offset_[e]; }
+  Index connOffset(Index e) const { return offset_[e]; }   // position of element e in the connectivity
+  // Distinct element types, and the position of e's type in that list (for per-type tables).
+  const std::vector<const Element*>& types() const { return types_; }
+  int typeIndex(Index e) const { return typeOf_[e]; }
+  void elementCoords(Index e, ElemCoords& Xe) const;
+
+  // Faces that belong to one element only. Throws if neighbours do not match: a face shared by more
+  // than two elements, a linear face against a quadratic one, or a quadrilateral against triangles.
+  std::vector<Face> exteriorFaces() const;
+
+  // ---- named face sets ----
+  void addFaceSet(const std::string& name, std::vector<Face> faces, const std::string& description);
+  void addAlias(const std::string& alias, const std::string& target);
+  bool hasFaceSet(const std::string& name) const;
+  // Resolves aliases; throws with the list of available names if not found.
+  const std::vector<Face>& faceSet(const std::string& name) const;
+  std::vector<std::string> faceSetNames() const;   // canonical names (no aliases)
+  std::vector<std::string> aliasesOf(const std::string& name) const;
+  std::vector<Index> faceSetNodes(const std::string& name) const;   // sorted, unique
+  FaceSetInfo faceSetInfo(const std::string& name) const;
+
+  // Geometry of one face computed with the face quadrature rule.
+  Real faceArea(const Face& f) const;
+  Vec3 faceCenter(const Face& f) const;   // average of the face nodes
+  Vec3 faceNormal(const Face& f) const;   // unit outward normal at the face center
+
+ private:
+  std::vector<Index> conn_;               // node ids of all elements, one after another
+  std::vector<Index> offset_{0};          // element e owns conn_[offset_[e]] .. conn_[offset_[e + 1] - 1]
+  std::vector<const Element*> types_;
+  std::vector<unsigned char> typeOf_;     // per element: index into types_
+
+  std::string resolve(const std::string& name) const;
+  std::map<std::string, std::vector<Face>> faceSets_;
+  std::map<std::string, std::string> descriptions_;
+  std::map<std::string, std::string> aliases_;
+};
+
+}  // namespace fem3d

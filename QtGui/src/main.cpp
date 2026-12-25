@@ -1,0 +1,56 @@
+#include <QGuiApplication>
+#include <QQmlApplicationEngine>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSettings>
+
+#include "platform/qtplatform.h"
+#include "viewmodels/chatviewmodel.h"
+#include "viewmodels/commandsviewmodel.h"
+#include "viewmodels/geometryviewmodel.h"
+#include "viewmodels/settingsviewmodel.h"
+
+// Composition root: the only place that knows both the core and its Qt side.
+int main(int argc, char *argv[])
+{
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setOrganizationName("FEM3D");
+    QGuiApplication::setApplicationName("Workbench");
+    // A file, not the registry: if it cannot be written, the settings still work until the program ends.
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QQuickStyle::setStyle("Fusion");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);     // OCCT draws the part with OpenGL
+
+    QtPlatform platform;
+    workbench::SolverService solver(platform);
+    workbench::LlamaServer llama(platform);
+    workbench::Agent agent(platform, solver);
+
+    CommandsViewModel commands(solver);
+    SettingsViewModel settings(solver, llama);
+    ChatViewModel chat(agent, llama);
+    GeometryViewModel geometry(solver);
+    QObject::connect(&settings, &SettingsViewModel::solverChanged, &commands, &CommandsViewModel::solverChanged);
+
+    int result = 1;
+    {
+        QQmlApplicationEngine engine;       // destroyed before the objects it shows
+        QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app,
+                         [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
+        engine.setInitialProperties({{"commands", QVariant::fromValue(&commands)},
+                                     {"settings", QVariant::fromValue(&settings)},
+                                     {"chat", QVariant::fromValue(&chat)},
+                                     {"geometry", QVariant::fromValue(&geometry)}});
+        engine.loadFromModule("FEM3D.Workbench", "Main");
+        settings.startSolver();
+        result = app.exec();
+    }
+    // The view models are destroyed first, so the core must stop calling them.
+    agent.stop();
+    llama.onStateChanged = nullptr;
+    solver.onStateChanged = solver.onModelChanged = solver.onBusyChanged = solver.onGeometryChanged = nullptr;
+    solver.onActivity = nullptr;
+    solver.stop();
+    llama.stop();
+    return result;
+}

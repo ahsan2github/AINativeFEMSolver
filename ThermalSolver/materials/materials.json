@@ -1,0 +1,57 @@
+{
+  "units": {"temperature": "K", "conductivity": "W/(m K)", "specific_heat": "J/(kg K)", "density": "kg/m^3"},
+  "materials": [
+    {
+      "name": "aisi_304",
+      "aliases": ["stainless_steel_304"],
+      "description": "Austenitic stainless steel AISI 304",
+      "source": "Incropera & DeWitt, Fundamentals of Heat and Mass Transfer, Table A.1",
+      "density": 7900,
+      "conductivity": {
+        "temperatures": [100, 200, 300, 400, 600, 800, 1000, 1200, 1500],
+        "values": [9.2, 12.6, 14.9, 16.6, 19.8, 22.6, 25.4, 28.0, 31.7]
+      },
+      "specific_heat": {
+        "temperatures": [100, 200, 300, 400, 600, 800, 1000, 1200, 1500],
+        "values": [272, 402, 477, 515, 557, 582, 611, 640, 682]
+      }
+    },
+    {
+      "name": "copper",
+      "description": "Pure copper",
+      "source": "Incropera & DeWitt, Fundamentals of Heat and Mass Transfer, Table A.1",
+      "density": 8933,
+      "conductivity": {
+        "temperatures": [100, 200, 300, 400, 600, 800, 1000],
+        "values": [482, 413, 401, 393, 379, 366, 352]
+      },
+      "specific_heat": {
+        "temperatures": [100, 200, 300, 400, 600, 800, 1000],
+        "values": [252, 356, 385, 397, 417, 433, 451]
+      }
+    },
+    {
+      "name": "aluminum",
+      "aliases": ["aluminium"],
+      "description": "Pure aluminum (not an alloy such as 6061)",
+      "source": "Cengel, Heat and Mass Transfer, Table A-3",
+      "density": 2702,
+      "conductivity": {
+        "temperatures": [100, 200, 300, 400, 600, 800],
+        "values": [302, 237, 237, 240, 231, 218]
+      },
+      "specific_heat": {
+        "temperatures": [100, 200, 300, 400, 600, 800],
+        "values": [482, 798, 903, 949, 1033, 1146]
+      }
+    },
+    {
+      "name": "demo_steel",
+      "description": "Steel of the laser plate demo; the low conductivity is typical of stainless steel",
+      "source": "examples/plate_laser_problem.txt",
+      "density": 7900,
+      "conductivity": {"value": 14, "temperature_coefficient": 0.0012, "reference_temperature": 293.15},
+      "specific_heat": {"value": 480, "temperature_coefficient": 0.0004, "reference_temperature": 293.15}
+    }
+  ]
+}

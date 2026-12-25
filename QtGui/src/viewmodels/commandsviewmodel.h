@@ -1,0 +1,83 @@
+#pragma once
+#include <QHash>
+#include <QObject>
+#include <QVariant>
+#include <QtQml/qqmlregistration.h>
+
+#include "workbench/commands.h"
+#include "workbench/form.h"
+#include "workbench/solver_service.h"
+
+// Menus, tabs, the form of the selected command, and the results of everything that was run.
+class CommandsViewModel : public QObject
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Created in C++")
+    Q_PROPERTY(QVariantList menus READ menus CONSTANT)
+    Q_PROPERTY(int currentMenu READ currentMenu NOTIFY tabsChanged)
+    Q_PROPERTY(QVariantList groups READ groups NOTIFY tabsChanged)
+    Q_PROPERTY(QString note READ note NOTIFY tabsChanged)
+    Q_PROPERTY(QString currentCommand READ currentCommand NOTIFY commandChanged)
+    Q_PROPERTY(QString page READ page NOTIFY commandChanged)
+    Q_PROPERTY(QString description READ description NOTIFY commandChanged)
+    Q_PROPERTY(QVariantList fields READ fields NOTIFY fieldsChanged)
+    Q_PROPERTY(QVariantMap errors READ errors NOTIFY errorsChanged)
+    Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(QVariantList activities READ activities NOTIFY activitiesChanged)
+    Q_PROPERTY(int shownActivity READ shownActivity WRITE setShownActivity NOTIFY shownActivityChanged)
+    Q_PROPERTY(QVariantList results READ results NOTIFY shownActivityChanged)
+    Q_PROPERTY(QString modelSummary READ modelSummary NOTIFY modelChanged)
+
+public:
+    explicit CommandsViewModel(workbench::SolverService &solver, QObject *parent = nullptr);
+
+    QVariantList menus() const;
+    int currentMenu() const { return m_menu; }
+    QVariantList groups() const;
+    QString note() const;
+    QString currentCommand() const { return QString::fromStdString(m_command.label); }
+    QString page() const;                   // "", "form", or the name of a settings page
+    QString description() const;
+    QVariantList fields() const { return m_fieldList; }
+    QVariantMap errors() const { return m_errors; }
+    bool busy() const { return m_solver.busy(); }
+    QVariantList activities() const { return m_activities; }          // newest first
+    int shownActivity() const { return m_shown; }
+    void setShownActivity(int row);
+    QVariantList results() const;
+    QString modelSummary() const;
+
+    Q_INVOKABLE void selectMenu(int index);
+    Q_INVOKABLE void selectCommand(int group, int command);
+    Q_INVOKABLE QString value(const QString &field) const;
+    Q_INVOKABLE void setValue(const QString &field, const QString &text);
+    Q_INVOKABLE void run();
+
+public slots:
+    void solverChanged();                   // the solver connected, or stopped
+
+signals:
+    void tabsChanged();
+    void commandChanged();
+    void fieldsChanged();
+    void errorsChanged();
+    void busyChanged();
+    void activitiesChanged();
+    void shownActivityChanged();
+    void modelChanged();
+
+private:
+    void updateFields();
+    void addActivity(const workbench::Activity &activity);
+
+    workbench::SolverService &m_solver;
+    int m_menu = 1;                         // Geometry
+    workbench::Command m_command;
+    std::vector<workbench::FormField> m_fields;
+    QVariantList m_fieldList;
+    QVariantMap m_errors;
+    QHash<QString, QVariantMap> m_values;   // typed text by tool, kept while the user looks at other tabs
+    QVariantList m_activities;
+    int m_shown = 0;
+};
