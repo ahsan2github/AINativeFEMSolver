@@ -13,14 +13,14 @@ inline std::shared_ptr<const Property> constant(Real v) { return std::make_share
 inline SpaceTimeFunction value(Real v) { return [v](const Vec3&, Real) { return v; }; }
 
 // Bar of length L along x: nx voxels, one voxel of size a x a across.
-inline Problem bar(int nx, Real L, std::shared_ptr<const Property> k, Real a = 0.01, Real rho = 1,
-                   std::shared_ptr<const Property> c = nullptr) {
-  VoxelGrid g(nx, 1, 1, Vec3(L / nx, a, a));
-  Problem p;
-  p.mesh = g.buildMesh();
-  p.materials = {makeMaterial("test", std::move(k), rho, std::move(c))};
-  p.addHeatKernels();
-  return p;
+inline Problem bar(int nx, Real L, std::shared_ptr<const Property> conductivity, Real a = 0.01, Real rho = 1,
+                   std::shared_ptr<const Property> specificHeat = nullptr) {
+  VoxelGrid grid(nx, 1, 1, Vec3(L / nx, a, a));
+  Problem problem;
+  problem.mesh = grid.buildMesh();
+  problem.materials = {makeMaterial("test", std::move(conductivity), rho, std::move(specificHeat))};
+  problem.addHeatKernels();
+  return problem;
 }
 
 }  // namespace fem3d::test

@@ -15,20 +15,20 @@ Real freeNorm(const VecX& R, const DirichletSet& bc) {
   return std::sqrt(s);
 }
 
-LinearSolverType resolve(LinearSolverType t, NonlinearMethod m) {
-  if (t == LinearSolverType::Auto && LinearSolver::hasPardiso()) t = LinearSolverType::Pardiso;
+LinearSolverType resolve(LinearSolverType type, NonlinearMethod method) {
+  if (type == LinearSolverType::Auto && LinearSolver::hasPardiso()) type = LinearSolverType::Pardiso;
   // Picard matrices are symmetric; the Newton tangent is not when k or c depend on T.
-  const bool symmetric = m == NonlinearMethod::Picard;
-  if (t == LinearSolverType::Auto) return symmetric ? LinearSolverType::LDLT : LinearSolverType::SparseLU;
-  if (t == LinearSolverType::Pardiso) return symmetric ? LinearSolverType::PardisoLDLT : LinearSolverType::PardisoLU;
-  return t;
+  const bool symmetric = method == NonlinearMethod::Picard;
+  if (type == LinearSolverType::Auto) return symmetric ? LinearSolverType::LDLT : LinearSolverType::SparseLU;
+  if (type == LinearSolverType::Pardiso) return symmetric ? LinearSolverType::PardisoLDLT : LinearSolverType::PardisoLU;
+  return type;
 }
 
 }  // namespace
 
 int HeatResult::totalIterations() const {
   int n = 0;
-  for (const auto& s : steps) n += s.iterations;
+  for (const auto& step : steps) n += step.iterations;
   return n;
 }
 
@@ -36,9 +36,9 @@ HeatSolver::HeatSolver(const Problem& problem, SolverOptions options)
     : p_(problem), opt_(options), asm_(problem), lin_(LinearSolver::create(resolve(options.linearSolver, options.method))) {}
 
 VecX HeatSolver::initialField() const {
-  const Mesh& m = p_.mesh;
-  VecX T(m.numNodes());
-  for (Index i = 0; i < m.numNodes(); ++i) T[i] = p_.initialTemperature(m.nodes[i], 0);
+  const Mesh& mesh = p_.mesh;
+  VecX T(mesh.numNodes());
+  for (Index i = 0; i < mesh.numNodes(); ++i) T[i] = p_.initialTemperature(mesh.nodes[i], 0);
   return T;
 }
 
@@ -87,18 +87,18 @@ HeatResult HeatSolver::solveSteady(const VecX* initialGuess) {
     std::printf("  steady: %s in %d iterations, |R_free| = %.3e\n", st.converged ? "converged" : "NOT converged",
                 st.iterations, st.residualNorms.back());
   if (!st.converged) {
-    std::ostringstream s;
-    s << "Steady solve did not converge in " << st.iterations << " iterations (residual " << st.residualNorms.front()
+    std::ostringstream text;
+    text << "Steady solve did not converge in " << st.iterations << " iterations (residual " << st.residualNorms.front()
       << " -> " << st.residualNorms.back() << "). Try method='picard' first or check the material data.";
-    throw std::runtime_error(s.str());
+    throw std::runtime_error(text.str());
   }
   return res;
 }
 
 HeatResult HeatSolver::solveTransient(const TransientOptions& opt) {
   if (!(opt.dt > 0) || !(opt.tEnd > 0)) throw std::invalid_argument("Transient solve needs dt > 0 and t_end > 0");
-  for (const auto& m : p_.materials)
-    if (!m.specificHeat) throw std::invalid_argument("Material '" + m.name + "' has no specific heat; it is required for transient analysis");
+  for (const auto& material : p_.materials)
+    if (!material.specificHeat) throw std::invalid_argument("Material '" + material.name + "' has no specific heat; it is required for transient analysis");
 
   HeatResult res;
   VecX T = initialField(), Told;
@@ -116,9 +116,9 @@ HeatResult HeatSolver::solveTransient(const TransientOptions& opt) {
     StepStats st = solveStep(T, Told, t + h, h, &reaction);
     if (!st.converged) {
       if (!opt.adaptive || h / 2 < dtMin) {
-        std::ostringstream s;
-        s << "Transient solve: Newton did not converge at t = " << t + h << " with dt = " << h;
-        throw std::runtime_error(s.str());
+        std::ostringstream text;
+        text << "Transient solve: Newton did not converge at t = " << t + h << " with dt = " << h;
+        throw std::runtime_error(text.str());
       }
       T = Told;
       dt = h / 2;

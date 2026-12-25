@@ -75,8 +75,8 @@ PYBIND11_MODULE(pyfem3d, m) {
            }), arg("name"), arg("facets"))
       FIELD(FacetSet, name) FIELD(FacetSet, facets);
   py::class_<ShapeSurface>(m, "ShapeSurface")
-      .def(py::init([](std::string name, std::string kind, Point a, Point b, int axis, Real radius, Real length) {
-             return ShapeSurface{std::move(name), std::move(kind), a, b, axis, radius, length};
+      .def(py::init([](std::string name, std::string kind, Point first, Point second, int axis, Real radius, Real length) {
+             return ShapeSurface{std::move(name), std::move(kind), first, second, axis, radius, length};
            }), arg("name"), arg("kind"), arg("a"), arg("b") = Point{}, arg("axis") = 2, arg("radius") = 0.0, arg("length") = 0.0)
       FIELD(ShapeSurface, name) FIELD(ShapeSurface, kind);
   py::class_<MeshData>(m, "MeshData")

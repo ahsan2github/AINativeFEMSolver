@@ -7,7 +7,7 @@ namespace fem3d {
 
 QuadRule gaussLine(int n) {
   if (n < 1 || n > 20) throw std::invalid_argument("gaussLine: n must be in [1, 20]");
-  QuadRule r;
+  QuadRule rule;
   // Roots of the Legendre polynomial P_n by Newton iteration from Chebyshev-like guesses.
   for (int i = 0; i < n; ++i) {
     Real x = std::cos(kPi * (i + 0.75) / (n + 0.5));
@@ -29,41 +29,41 @@ QuadRule gaussLine(int n) {
       if (std::abs(dx) < 1e-16) break;
     }
     legendre(x);   // derivative at the converged root for the weight
-    r.points.push_back(Vec3(-x, 0, 0));   // ascending order
-    r.weights.push_back(2 / ((1 - x * x) * dp * dp));
+    rule.points.push_back(Vec3(-x, 0, 0));   // ascending order
+    rule.weights.push_back(2 / ((1 - x * x) * dp * dp));
   }
-  return r;
+  return rule;
 }
 
 QuadRule gaussQuad(int n) {
-  const QuadRule g = gaussLine(n);
-  QuadRule r;
+  const QuadRule line = gaussLine(n);
+  QuadRule rule;
   for (int j = 0; j < n; ++j)
     for (int i = 0; i < n; ++i) {
-      r.points.push_back(Vec3(g.points[i].x(), g.points[j].x(), 0));
-      r.weights.push_back(g.weights[i] * g.weights[j]);
+      rule.points.push_back(Vec3(line.points[i].x(), line.points[j].x(), 0));
+      rule.weights.push_back(line.weights[i] * line.weights[j]);
     }
-  return r;
+  return rule;
 }
 
 QuadRule gaussHex(int n) {
-  const QuadRule g = gaussLine(n);
-  QuadRule r;
+  const QuadRule line = gaussLine(n);
+  QuadRule rule;
   for (int k = 0; k < n; ++k)
     for (int j = 0; j < n; ++j)
       for (int i = 0; i < n; ++i) {
-        r.points.push_back(Vec3(g.points[i].x(), g.points[j].x(), g.points[k].x()));
-        r.weights.push_back(g.weights[i] * g.weights[j] * g.weights[k]);
+        rule.points.push_back(Vec3(line.points[i].x(), line.points[j].x(), line.points[k].x()));
+        rule.weights.push_back(line.weights[i] * line.weights[j] * line.weights[k]);
       }
-  return r;
+  return rule;
 }
 
 QuadRule triRule(int degree) {
-  QuadRule r;
-  auto orbit = [&r](Real a, Real w) {   // (a, a), (1-2a, a), (a, 1-2a)
+  QuadRule rule;
+  auto orbit = [&rule](Real a, Real w) {   // (a, a), (1-2a, a), (a, 1-2a)
     for (const Vec3& p : {Vec3(a, a, 0), Vec3(1 - 2 * a, a, 0), Vec3(a, 1 - 2 * a, 0)}) {
-      r.points.push_back(p);
-      r.weights.push_back(w);
+      rule.points.push_back(p);
+      rule.weights.push_back(w);
     }
   };
   if (degree == 2) {
@@ -74,14 +74,14 @@ QuadRule triRule(int degree) {
   } else {
     throw std::invalid_argument("triRule: degree must be 2 or 4");
   }
-  return r;
+  return rule;
 }
 
 QuadRule tetRule(int degree) {
-  QuadRule r;
-  auto add = [&r](const Vec3& p, Real w) {
-    r.points.push_back(p);
-    r.weights.push_back(w);
+  QuadRule rule;
+  auto add = [&rule](const Vec3& p, Real w) {
+    rule.points.push_back(p);
+    rule.weights.push_back(w);
   };
   auto orbit4 = [&](Real a, Real w) {   // three volume coordinates equal to a
     const Real b = 1 - 3 * a;
@@ -98,33 +98,33 @@ QuadRule tetRule(int degree) {
   } else {
     throw std::invalid_argument("tetRule: degree must be 2 or 5");
   }
-  return r;
+  return rule;
 }
 
 QuadRule prismRule() {
   const QuadRule tri = triRule(2), line = gaussLine(2);
-  QuadRule r;
+  QuadRule rule;
   for (int k = 0; k < line.size(); ++k)
     for (int i = 0; i < tri.size(); ++i) {
-      r.points.push_back(Vec3(tri.points[i].x(), tri.points[i].y(), line.points[k].x()));
-      r.weights.push_back(tri.weights[i] * line.weights[k]);
+      rule.points.push_back(Vec3(tri.points[i].x(), tri.points[i].y(), line.points[k].x()));
+      rule.weights.push_back(tri.weights[i] * line.weights[k]);
     }
-  return r;
+  return rule;
 }
 
 QuadRule pyramidRule() {
   // xi = u (1 - z), eta = v (1 - z): the Jacobian (1 - z)^2 raises the degree in z, hence 3 points there.
-  const QuadRule g = gaussLine(2), h = gaussLine(3);
-  QuadRule r;
-  for (int k = 0; k < h.size(); ++k) {
-    const Real z = 0.5 * (1 + h.points[k].x()), s = 1 - z;
-    for (int j = 0; j < g.size(); ++j)
-      for (int i = 0; i < g.size(); ++i) {
-        r.points.push_back(Vec3(g.points[i].x() * s, g.points[j].x() * s, z));
-        r.weights.push_back(0.5 * h.weights[k] * s * s * g.weights[i] * g.weights[j]);
+  const QuadRule twoPoint = gaussLine(2), threePoint = gaussLine(3);
+  QuadRule rule;
+  for (int k = 0; k < threePoint.size(); ++k) {
+    const Real z = 0.5 * (1 + threePoint.points[k].x()), s = 1 - z;
+    for (int j = 0; j < twoPoint.size(); ++j)
+      for (int i = 0; i < twoPoint.size(); ++i) {
+        rule.points.push_back(Vec3(twoPoint.points[i].x() * s, twoPoint.points[j].x() * s, z));
+        rule.weights.push_back(0.5 * threePoint.weights[k] * s * s * twoPoint.weights[i] * twoPoint.weights[j]);
       }
   }
-  return r;
+  return rule;
 }
 
 }  // namespace fem3d

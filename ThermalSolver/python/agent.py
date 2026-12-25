@@ -72,17 +72,17 @@ class ChatClient:
         req = urllib.request.Request(self.base_url + path, data=data, headers=headers,
                                      method="POST" if body is not None else "GET")
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            detail = e.read().decode("utf-8", "replace")[:2000]
-            raise RuntimeError(f"HTTP {e.code} from {self.base_url}{path}: {detail}") from None
-        except urllib.error.URLError as e:
-            raise RuntimeError(f"cannot reach {self.base_url}{path}: {e.reason}. Is the local server "
+            with urllib.request.urlopen(req, timeout=self.timeout) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            detail = error.read().decode("utf-8", "replace")[:2000]
+            raise RuntimeError(f"HTTP {error.code} from {self.base_url}{path}: {detail}") from None
+        except urllib.error.URLError as error:
+            raise RuntimeError(f"cannot reach {self.base_url}{path}: {error.reason}. Is the local server "
                                "running (Jan: Settings > Local API Server > Start)?") from None
 
     def models(self) -> list[str]:
-        return [m["id"] for m in self._request("/models").get("data", [])]
+        return [model["id"] for model in self._request("/models").get("data", [])]
 
     def _only_model(self) -> str:
         ids = self.models()
@@ -107,15 +107,15 @@ class ReplayClient:
         self.calls = list(calls)
         self.final = final
         self.model = "replay"
-        self.i = 0
+        self.index = 0
 
     def chat(self, messages: list[dict], tools: list[dict]) -> dict:
-        if self.i < len(self.calls):
-            c = self.calls[self.i]
-            self.i += 1
+        if self.index < len(self.calls):
+            call = self.calls[self.index]
+            self.index += 1
             msg = {"role": "assistant", "content": None, "tool_calls": [{
-                "id": f"call_{self.i}", "type": "function",
-                "function": {"name": c["name"], "arguments": json.dumps(c.get("arguments", {}))}}]}
+                "id": f"call_{self.index}", "type": "function",
+                "function": {"name": call["name"], "arguments": json.dumps(call.get("arguments", {}))}}]}
             return {"message": msg, "finish_reason": "tool_calls", "usage": {}}
         return {"message": {"role": "assistant", "content": self.final}, "finish_reason": "stop", "usage": {}}
 
@@ -125,7 +125,7 @@ def split_thinking(content: str | None) -> tuple[str, str]:
     """Return (visible text, thinking) from a reply that may hold <think> blocks (Qwen3)."""
     if not content:
         return "", ""
-    thinking = "\n".join(m.strip() for m in _THINK_RE.findall(content))
+    thinking = "\n".join(thought.strip() for thought in _THINK_RE.findall(content))
     visible = _THINK_RE.sub("", content)
     if "</think>" in visible:                  # some templates drop the opening tag
         thinking_part, visible = visible.split("</think>", 1)
@@ -136,7 +136,7 @@ def split_thinking(content: str | None) -> tuple[str, str]:
 def calls_from_text(text: str) -> list[dict]:
     """Fallback for servers that leave tool calls in the text: <tool_call>{...}</tool_call>, a fenced
     ```json block, or a bare JSON object/list with 'name' and 'arguments'."""
-    found = [m for m in _TOOL_CALL_RE.findall(text)]
+    found = [match for match in _TOOL_CALL_RE.findall(text)]
     if not found:
         fenced = re.findall(r"```(?:json)?\s*(.*?)```", text, re.S)
         found = fenced or ([text.strip()] if text.strip()[:1] in "{[" else [])
@@ -155,14 +155,14 @@ def calls_from_text(text: str) -> list[dict]:
 def strip_one_of(tools: list[dict]) -> list[dict]:
     """Remove 'oneOf' blocks for chat templates / grammar converters that reject them (Session checks anyway)."""
     tools = copy.deepcopy(tools)
-    for t in tools:
-        t["function"]["parameters"].pop("oneOf", None)
+    for tool in tools:
+        tool["function"]["parameters"].pop("oneOf", None)
     return tools
 
 
-def short(obj: Any, n: int = 240) -> str:
-    s = json.dumps(obj, ensure_ascii=False)
-    return s if len(s) <= n else s[:n] + " ..."
+def short(obj: Any, limit: int = 240) -> str:
+    text = json.dumps(obj, ensure_ascii=False)
+    return text if len(text) <= limit else text[:limit] + " ..."
 
 
 # --------------------------------------------------------------------------- the loop
@@ -183,15 +183,15 @@ class Agent:
         if self.verbose:
             print(text, flush=True)
 
-    def _event(self, **e) -> None:
+    def _event(self, **event) -> None:
         if self._log_file:
-            e["t"] = round(time.time() - self._t0, 3)
-            self._log_file.write(json.dumps(e, ensure_ascii=False) + "\n")
+            event["t"] = round(time.time() - self._t0, 3)
+            self._log_file.write(json.dumps(event, ensure_ascii=False) + "\n")
             self._log_file.flush()
 
     def tools(self) -> list[dict]:
-        t = self.runner.tools()            # rebuilt each turn: surface enums follow the geometry
-        return strip_one_of(t) if self.no_oneof else t
+        tools = self.runner.tools()            # rebuilt each turn: surface enums follow the geometry
+        return strip_one_of(tools) if self.no_oneof else tools
 
     def run(self, problem: str) -> dict:
         self._t0 = time.time()
@@ -214,24 +214,24 @@ class Agent:
         stats["answer_source"] = None
         for turn in range(1, self.max_turns + 1):
             stats["turns"] = turn
-            t = time.time()
-            r = self.client.chat(messages, self.tools())
-            dt_model = time.time() - t
+            started = time.time()
+            response = self.client.chat(messages, self.tools())
+            dt_model = time.time() - started
             stats["model_seconds"] += dt_model
-            msg = r["message"]
+            msg = response["message"]
             visible, thinking = split_thinking(msg.get("content"))
             thinking = (msg.get("reasoning_content") or msg.get("reasoning") or "") + thinking
-            calls = [{"id": tc.get("id") or f"call_{turn}_{k}", "name": tc["function"]["name"],
+            calls = [{"id": tc.get("id") or f"call_{turn}_{index}", "name": tc["function"]["name"],
                       "arguments": tc["function"].get("arguments", {})}
-                     for k, tc in enumerate(msg.get("tool_calls") or [])]
+                     for index, tc in enumerate(msg.get("tool_calls") or [])]
             if not calls and visible:
-                calls = [{"id": f"call_{turn}_{k}", **c} for k, c in enumerate(calls_from_text(visible))]
+                calls = [{"id": f"call_{turn}_{index}", **call} for index, call in enumerate(calls_from_text(visible))]
                 if calls:
                     stats["text_fallbacks"] += 1
                     visible = ""
             self._event(type="model", turn=turn, seconds=round(dt_model, 3), content=visible,
-                        thinking=thinking, tool_calls=calls, finish_reason=r.get("finish_reason"),
-                        usage=r.get("usage"))
+                        thinking=thinking, tool_calls=calls, finish_reason=response.get("finish_reason"),
+                        usage=response.get("usage"))
 
             if not calls:                                   # plain text = final answer
                 if visible:
@@ -255,28 +255,28 @@ class Agent:
 
             # History keeps the calls but not the thinking (Qwen's recommendation; saves context).
             messages.append({"role": "assistant", "content": visible or None, "tool_calls": [
-                {"id": c["id"], "type": "function", "function": {
-                    "name": c["name"], "arguments": c["arguments"] if isinstance(c["arguments"], str)
-                    else json.dumps(c["arguments"])}} for c in calls]})
-            for c in calls:
-                t = time.time()
-                reply = self.runner.call(c["name"], c["arguments"])
-                dt_tool = time.time() - t
+                {"id": call["id"], "type": "function", "function": {
+                    "name": call["name"], "arguments": call["arguments"] if isinstance(call["arguments"], str)
+                    else json.dumps(call["arguments"])}} for call in calls]})
+            for call in calls:
+                started = time.time()
+                reply = self.runner.call(call["name"], call["arguments"])
+                dt_tool = time.time() - started
                 stats["tool_seconds"] += dt_tool
                 stats["tool_calls"] += 1
                 stats["errors"] += not reply["ok"]
                 mark = "ok " if reply["ok"] else "ERR"
-                shown = c["arguments"]
+                shown = call["arguments"]
                 if isinstance(shown, str):
                     try:
                         shown = json.loads(shown) if shown.strip() else {}
                     except json.JSONDecodeError:
                         pass
-                self._say(f"[{turn:2d}] {mark} {c['name']}({short(shown, 160)})")
+                self._say(f"[{turn:2d}] {mark} {call['name']}({short(shown, 160)})")
                 self._say("       -> " + short(reply.get("result", reply.get("error"))))
-                self._event(type="tool", turn=turn, name=c["name"], arguments=c["arguments"], reply=reply,
+                self._event(type="tool", turn=turn, name=call["name"], arguments=call["arguments"], reply=reply,
                             seconds=round(dt_tool, 3))
-                messages.append({"role": "tool", "tool_call_id": c["id"], "name": c["name"],
+                messages.append({"role": "tool", "tool_call_id": call["id"], "name": call["name"],
                                  "content": json.dumps(reply, ensure_ascii=False)})
 
         stats["wall_seconds"] = round(time.time() - self._t0, 2)
@@ -302,42 +302,42 @@ class Agent:
 
 # --------------------------------------------------------------------------- CLI
 def main(argv: list[str] | None = None) -> int:
-    for s in (sys.stdout, sys.stderr):
+    for stream in (sys.stdout, sys.stderr):
         try:
-            s.reconfigure(encoding="utf-8")
+            stream.reconfigure(encoding="utf-8")
         except (AttributeError, ValueError):
             pass
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("problem", nargs="?", help="problem text, or @file.txt to read it from a file")
-    p.add_argument("--base-url", default=os.environ.get("FEM3D_BASE_URL", DEFAULT_BASE_URL))
-    p.add_argument("--model", default=os.environ.get("FEM3D_MODEL"))
-    p.add_argument("--api-key", default=os.environ.get("FEM3D_API_KEY", os.environ.get("OPENAI_API_KEY")))
-    p.add_argument("--temperature", type=float, default=0.2)
-    p.add_argument("--max-tokens", type=int, default=4096, help="per model reply (thinking included)")
-    p.add_argument("--max-turns", type=int, default=30)
-    p.add_argument("--no-oneof", action="store_true", help="strip oneOf from tool schemas")
-    p.add_argument("--no-think", action="store_true", help="append /no_think (Qwen3 soft switch)")
-    p.add_argument("--replay", metavar="CALLS.json", help="scripted model from a call list (no LLM)")
-    p.add_argument("--list-models", action="store_true")
-    p.add_argument("--quiet", action="store_true")
-    a = p.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("problem", nargs="?", help="problem text, or @file.txt to read it from a file")
+    parser.add_argument("--base-url", default=os.environ.get("FEM3D_BASE_URL", DEFAULT_BASE_URL))
+    parser.add_argument("--model", default=os.environ.get("FEM3D_MODEL"))
+    parser.add_argument("--api-key", default=os.environ.get("FEM3D_API_KEY", os.environ.get("OPENAI_API_KEY")))
+    parser.add_argument("--temperature", type=float, default=0.2)
+    parser.add_argument("--max-tokens", type=int, default=4096, help="per model reply (thinking included)")
+    parser.add_argument("--max-turns", type=int, default=30)
+    parser.add_argument("--no-oneof", action="store_true", help="strip oneOf from tool schemas")
+    parser.add_argument("--no-think", action="store_true", help="append /no_think (Qwen3 soft switch)")
+    parser.add_argument("--replay", metavar="CALLS.json", help="scripted model from a call list (no LLM)")
+    parser.add_argument("--list-models", action="store_true")
+    parser.add_argument("--quiet", action="store_true")
+    options = parser.parse_args(argv)
 
-    if a.list_models:
-        print("\n".join(ChatClient(a.base_url, "x", a.api_key, 0, 0).models()))
+    if options.list_models:
+        print("\n".join(ChatClient(options.base_url, "x", options.api_key, 0, 0).models()))
         return 0
-    if not a.problem:
-        p.error("give the problem text")
-    problem = Path(a.problem[1:]).read_text(encoding="utf-8") if a.problem.startswith("@") else a.problem
+    if not options.problem:
+        parser.error("give the problem text")
+    problem = Path(options.problem[1:]).read_text(encoding="utf-8") if options.problem.startswith("@") else options.problem
 
-    if a.replay:
-        client = ReplayClient(json.loads(Path(a.replay).read_text(encoding="utf-8")))
+    if options.replay:
+        client = ReplayClient(json.loads(Path(options.replay).read_text(encoding="utf-8")))
     else:
-        client = ChatClient(a.base_url, a.model, a.api_key, a.temperature, a.max_tokens)
+        client = ChatClient(options.base_url, options.model, options.api_key, options.temperature, options.max_tokens)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     safe_model = re.sub(r"[^A-Za-z0-9._-]+", "_", client.model)
     log_path = RUNS_DIR / f"{stamp}-{safe_model}.jsonl"
-    agent = Agent(client, max_turns=a.max_turns, no_oneof=a.no_oneof, no_think=a.no_think,
-                  log_path=log_path, verbose=not a.quiet)
+    agent = Agent(client, max_turns=options.max_turns, no_oneof=options.no_oneof, no_think=options.no_think,
+                  log_path=log_path, verbose=not options.quiet)
     result = agent.run(problem)
     print(f"log: {log_path}")
     return 0 if result["stop"] == "answer" else 1

@@ -46,30 +46,30 @@ struct MmsErrors {
 };
 
 MmsErrors solveAndMeasure(int n) {
-  VoxelGrid g(n, n, n, Vec3::Constant(1.0 / n));
-  Problem p;
-  p.mesh = g.buildMesh();
-  p.materials = {makeMaterial("mms", constant(kCond))};
-  p.addHeatKernels();
-  p.kernels.push_back(std::make_shared<SourceKernel>(source));
-  p.dirichlet.push_back({"exterior", [](const Vec3& x, Real) { return exactT(x); }});
-  const VecX T = HeatSolver(p).solveSteady().T;
+  VoxelGrid grid(n, n, n, Vec3::Constant(1.0 / n));
+  Problem problem;
+  problem.mesh = grid.buildMesh();
+  problem.materials = {makeMaterial("mms", constant(kCond))};
+  problem.addHeatKernels();
+  problem.kernels.push_back(std::make_shared<SourceKernel>(source));
+  problem.dirichlet.push_back({"exterior", [](const Vec3& x, Real) { return exactT(x); }});
+  const VecX T = HeatSolver(problem).solveSteady().T;
 
-  MmsErrors e;
-  e.n = n;
-  e.h = 1.0 / n;
-  for (Index i = 0; i < p.mesh.numNodes(); ++i)
-    e.nodalMax = std::max(e.nodalMax, std::abs(T[i] - exactT(p.mesh.nodes[i])));
+  MmsErrors errors;
+  errors.n = n;
+  errors.h = 1.0 / n;
+  for (Index i = 0; i < problem.mesh.numNodes(); ++i)
+    errors.nodalMax = std::max(errors.nodalMax, std::abs(T[i] - exactT(problem.mesh.nodes[i])));
 
-  const Element& el = p.mesh.elem(0);
+  const Element& el = problem.mesh.elem(0);
   const QuadRule rule = gaussHex(4);
   ElemCoords Xe;
   ElemVec N, Te(el.numNodes());
   ShapeGrad dN;
   Real l2sq = 0, h1sq = 0;
-  for (Index c = 0; c < p.mesh.numElems(); ++c) {
-    p.mesh.elementCoords(c, Xe);
-    const Index* nodes = p.mesh.elemNodes(c);
+  for (Index c = 0; c < problem.mesh.numElems(); ++c) {
+    problem.mesh.elementCoords(c, Xe);
+    const Index* nodes = problem.mesh.elemNodes(c);
     for (int a = 0; a < el.numNodes(); ++a) Te[a] = T[nodes[a]];
     for (int q = 0; q < rule.size(); ++q) {
       el.shape(rule.points[q], N, dN);
@@ -83,9 +83,9 @@ MmsErrors solveAndMeasure(int n) {
       h1sq += eG.squaredNorm() * JxW;
     }
   }
-  e.l2 = std::sqrt(l2sq);
-  e.h1 = std::sqrt(h1sq);
-  return e;
+  errors.l2 = std::sqrt(l2sq);
+  errors.h1 = std::sqrt(h1sq);
+  return errors;
 }
 
 Real order(Real coarse, Real fine) { return std::log2(coarse / fine); }
@@ -100,13 +100,13 @@ TEST(MMS, SteadyConductionConvergesAtTheExpectedOrder) {
   std::printf("  %4s %9s %12s %6s %12s %6s %12s %6s\n", "N", "h", "L2 error", "order", "H1 error", "order",
               "nodal max", "order");
   for (size_t i = 0; i < runs.size(); ++i) {
-    const MmsErrors& r = runs[i];
+    const MmsErrors& fine = runs[i];
     if (i == 0) {
-      std::printf("  %4d %9.5f %12.4e %6s %12.4e %6s %12.4e %6s\n", r.n, r.h, r.l2, "-", r.h1, "-", r.nodalMax, "-");
+      std::printf("  %4d %9.5f %12.4e %6s %12.4e %6s %12.4e %6s\n", fine.n, fine.h, fine.l2, "-", fine.h1, "-", fine.nodalMax, "-");
     } else {
-      const MmsErrors& c = runs[i - 1];
-      std::printf("  %4d %9.5f %12.4e %6.3f %12.4e %6.3f %12.4e %6.3f\n", r.n, r.h, r.l2, order(c.l2, r.l2), r.h1,
-                  order(c.h1, r.h1), r.nodalMax, order(c.nodalMax, r.nodalMax));
+      const MmsErrors& coarse = runs[i - 1];
+      std::printf("  %4d %9.5f %12.4e %6.3f %12.4e %6.3f %12.4e %6.3f\n", fine.n, fine.h, fine.l2, order(coarse.l2, fine.l2), fine.h1,
+                  order(coarse.h1, fine.h1), fine.nodalMax, order(coarse.nodalMax, fine.nodalMax));
     }
   }
   std::printf("\n");

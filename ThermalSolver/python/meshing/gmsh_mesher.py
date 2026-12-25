@@ -55,16 +55,16 @@ class GmshMesher(Mesher):
     def _work(self, job: dict) -> None:
         """Run one job in the worker process; it writes job["output"]."""
         with tempfile.TemporaryDirectory(prefix="fem3d_job_") as tmp:
-            reply_file, job_file = (Path(tmp) / n for n in ("reply.json", "job.json"))
+            reply_file, job_file = (Path(tmp) / name for name in ("reply.json", "job.json"))
             job_file.write_text(json.dumps({**job, "reply": str(reply_file)}), encoding="utf-8")
             try:
-                p = subprocess.run([self._python, str(_WORKER), str(job_file)], capture_output=True, text=True,
+                process = subprocess.run([self._python, str(_WORKER), str(job_file)], capture_output=True, text=True,
                                    errors="replace", timeout=self._timeout, stdin=subprocess.DEVNULL)
             except subprocess.TimeoutExpired:
                 raise MesherError(f"meshing took longer than {self._timeout:.0f} s; use a larger element_size") from None
             if not reply_file.exists():      # crashed
-                tail = (p.stderr or p.stdout).strip().splitlines()[-3:]
-                raise MesherError("Gmsh stopped unexpectedly: " + (" | ".join(tail) or f"exit code {p.returncode}"))
+                tail = (process.stderr or process.stdout).strip().splitlines()[-3:]
+                raise MesherError("Gmsh stopped unexpectedly: " + (" | ".join(tail) or f"exit code {process.returncode}"))
             reply = json.loads(reply_file.read_text(encoding="utf-8"))
             if not reply["ok"]:
                 raise MesherError(reply["error"])

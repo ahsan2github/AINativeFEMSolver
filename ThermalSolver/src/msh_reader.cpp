@@ -74,7 +74,7 @@ MeshData readMsh(const std::string& path, Real scale) {
       check("$PhysicalNames");
     } else if (word == "$Entities") {
       size_t count[4] = {};
-      for (size_t& c : count) is >> c;
+      for (size_t& value : count) is >> value;
       for (int dim = 0; dim < 4; ++dim)
         for (size_t i = 0; i < count[dim] && is; ++i) {
           int tag, t;
@@ -100,12 +100,12 @@ MeshData readMsh(const std::string& path, Real scale) {
         long long id;
         for (size_t i = 0; i < n && is >> id; ++i) nodeId[id] = first + static_cast<Index>(i);
         for (size_t i = 0; i < n && is; ++i) {
-          Point p;
+          Point point;
           Real u;
-          is >> p[0] >> p[1] >> p[2];
+          is >> point[0] >> point[1] >> point[2];
           for (int k = 0; parametric && k < dim; ++k) is >> u;
-          for (Real& v : p) v *= scale;
-          out.nodes.push_back(p);
+          for (Real& v : point) v *= scale;
+          out.nodes.push_back(point);
         }
       }
       check("$Nodes");
@@ -113,43 +113,43 @@ MeshData readMsh(const std::string& path, Real scale) {
       if (!hasFormat) fail("is not a Gmsh mesh file");
       size_t blocks = 0, total, lo, hi;
       is >> blocks >> total >> lo >> hi;
-      std::vector<Index> c;
+      std::vector<Index> nodes;
       for (size_t b = 0; b < blocks && is; ++b) {
         int dim, tag, typeId;
         size_t n = 0;
         is >> dim >> tag >> typeId >> n;
         check("$Elements");
-        const auto t = gmshTypes().find(typeId);
-        if (t == gmshTypes().end())
+        const auto found = gmshTypes().find(typeId);
+        if (found == gmshTypes().end())
           fail("Gmsh element type " + std::to_string(typeId) + " is not supported; use linear elements or quadratic tetrahedra");
         const std::vector<int>& groups = physicalOf[{dim, tag}];
         std::vector<Index>* cells = nullptr;
         if (dim == 3) {
           const std::string solid = groups.empty() ? "volume_" + std::to_string(tag) : nameOf(3, groups[0], "volume_");
-          const auto [it, fresh] = blockOf.insert({{t->second.name, solid}, out.cells.size()});
-          if (fresh) out.cells.push_back({t->second.name, solid, {}});
+          const auto [it, fresh] = blockOf.insert({{found->second.name, solid}, out.cells.size()});
+          if (fresh) out.cells.push_back({found->second.name, solid, {}});
           cells = &out.cells[it->second].nodes;
         }
-        c.resize(t->second.nodes);
+        nodes.resize(found->second.nodes);
         for (size_t i = 0; i < n && is; ++i) {
           long long id;
           is >> id;
-          for (Index& node : c) {
+          for (Index& node : nodes) {
             is >> id;
             const auto it = nodeId.find(id);
             if (it == nodeId.end()) fail("an element uses node " + std::to_string(id) + ", which is not in the file");
             node = it->second;
           }
           if (dim == 3) {
-            if (typeId == 11) std::swap(c[8], c[9]);   // Tet10: Gmsh and VTK swap the last two midsides
-            cells->insert(cells->end(), c.begin(), c.end());
+            if (typeId == 11) std::swap(nodes[8], nodes[9]);   // Tet10: Gmsh and VTK swap the last two midsides
+            cells->insert(cells->end(), nodes.begin(), nodes.end());
           } else if (dim == 2) {
             const int corners = typeId == 2 || typeId == 9 ? 3 : 4;
             for (int g : groups) {
               const std::string name = nameOf(2, g, "surface_");
               const auto [it, fresh] = surfaceOf.insert({name, out.surfaces.size()});
               if (fresh) out.surfaces.push_back({name, {}});
-              out.surfaces[it->second].facets.emplace_back(c.begin(), c.begin() + corners);
+              out.surfaces[it->second].facets.emplace_back(nodes.begin(), nodes.begin() + corners);
             }
           }
         }

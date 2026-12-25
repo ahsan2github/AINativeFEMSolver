@@ -12,17 +12,17 @@ from dataclasses import dataclass, field
 Vec = tuple[float, float, float]
 
 
-def _vec(what: str, v) -> Vec:
-    v = tuple(float(x) for x in v)
-    if len(v) != 3 or not all(math.isfinite(x) for x in v):
+def _vec(what: str, values) -> Vec:
+    values = tuple(float(value) for value in values)
+    if len(values) != 3 or not all(math.isfinite(value) for value in values):
         raise ValueError(f"{what} must be three finite numbers [x, y, z]")
-    return v
+    return values
 
 
-def _positive(what: str, v) -> float:
-    if not (math.isfinite(v) and v > 0):
-        raise ValueError(f"{what} must be a positive number, got {v}")
-    return float(v)
+def _positive(what: str, value) -> float:
+    if not (math.isfinite(value) and value > 0):
+        raise ValueError(f"{what} must be a positive number, got {value}")
+    return float(value)
 
 
 @dataclass(frozen=True)

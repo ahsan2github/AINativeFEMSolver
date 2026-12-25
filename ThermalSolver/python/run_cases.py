@@ -135,8 +135,8 @@ CASES = {
 
 
 def list_cases() -> None:
-    for i, (name, c) in enumerate(CASES.items(), 1):
-        print(f"  {i}. {name:24s} {c['title']}")
+    for i, (name, case) in enumerate(CASES.items(), 1):
+        print(f"  {i}. {name:24s} {case['title']}")
 
 
 def pick_case(arg: str | None) -> str:

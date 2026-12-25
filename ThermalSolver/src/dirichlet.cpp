@@ -3,17 +3,17 @@
 namespace fem3d {
 
 DirichletSet buildDirichlet(const Problem& problem, Real t) {
-  const Mesh& m = problem.mesh;
+  const Mesh& mesh = problem.mesh;
   DirichletSet bc;
-  bc.fixed.assign(m.numNodes(), 0);
-  bc.value = VecX::Zero(m.numNodes());
+  bc.fixed.assign(mesh.numNodes(), 0);
+  bc.value = VecX::Zero(mesh.numNodes());
   // Later conditions override earlier ones at shared nodes.
-  for (const DirichletCondition& d : problem.dirichlet)
-    for (Index i : m.faceSetNodes(d.faceSet)) {
+  for (const DirichletCondition& condition : problem.dirichlet)
+    for (Index i : mesh.faceSetNodes(condition.faceSet)) {
       bc.fixed[i] = 1;
-      bc.value[i] = d.value(m.nodes[i], t);
+      bc.value[i] = condition.value(mesh.nodes[i], t);
     }
-  for (Index i = 0; i < m.numNodes(); ++i)
+  for (Index i = 0; i < mesh.numNodes(); ++i)
     if (bc.fixed[i]) bc.nodes.push_back(i);
   return bc;
 }

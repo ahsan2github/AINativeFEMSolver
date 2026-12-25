@@ -87,7 +87,7 @@ Mesh VoxelGrid::buildMesh() const {
   const int Nx = n_[0] + 1, Ny = n_[1] + 1, Nz = n_[2] + 1;
   auto nodeKey = [&](int i, int j, int k) { return (static_cast<size_t>(k) * Ny + j) * Nx + i; };
 
-  Mesh m;
+  Mesh mesh;
   std::vector<Index> nodeId(static_cast<size_t>(Nx) * Ny * Nz, -1);
   std::vector<Index> elemOf(active_.size(), -1);
   int lo[3] = {n_[0], n_[1], n_[2]}, hi[3] = {-1, -1, -1};
@@ -96,18 +96,18 @@ Mesh VoxelGrid::buildMesh() const {
     for (int j = 0; j < n_[1]; ++j)
       for (int i = 0; i < n_[0]; ++i) {
         if (!active_[id(i, j, k)]) continue;
-        elemOf[id(i, j, k)] = m.numElems();
-        Index c[8];
+        elemOf[id(i, j, k)] = mesh.numElems();
+        Index corners[8];
         for (int a = 0; a < 8; ++a) {
           const int ii = i + off[a][0], jj = j + off[a][1], kk = k + off[a][2];
           Index& nid = nodeId[nodeKey(ii, jj, kk)];
           if (nid < 0) {
-            nid = m.numNodes();
-            m.nodes.push_back(o_ + Vec3(ii * h_[0], jj * h_[1], kk * h_[2]));
+            nid = mesh.numNodes();
+            mesh.nodes.push_back(o_ + Vec3(ii * h_[0], jj * h_[1], kk * h_[2]));
           }
-          c[a] = nid;
+          corners[a] = nid;
         }
-        m.addElement(hex8(), c, material_[id(i, j, k)]);
+        mesh.addElement(hex8(), corners, material_[id(i, j, k)]);
         const int ijk[3] = {i, j, k};
         for (int d = 0; d < 3; ++d) {
           lo[d] = std::min(lo[d], ijk[d]);
@@ -138,25 +138,25 @@ Mesh VoxelGrid::buildMesh() const {
         }
       }
 
-  m.addFaceSet("exterior", exterior, "all exterior faces of the part");
+  mesh.addFaceSet("exterior", exterior, "all exterior faces of the part");
   static const char* axisName = "xyz";
   for (int f = 0; f < 6; ++f) {
     if (plane[f].empty()) continue;
     const int d = f / 2;
     const Real pos = o_[d] + (f % 2 == 0 ? lo[d] : hi[d] + 1) * h_[d];
-    std::ostringstream s;
-    s << "outer face on the bounding-box plane " << axisName[d] << " = " << pos << ", normal "
+    std::ostringstream text;
+    text << "outer face on the bounding-box plane " << axisName[d] << " = " << pos << ", normal "
       << (f % 2 == 0 ? '-' : '+') << axisName[d];
-    m.addFaceSet(planeName[f], plane[f], s.str());
+    mesh.addFaceSet(planeName[f], plane[f], text.str());
   }
   for (size_t c = 0; c < cutNames_.size(); ++c)
-    if (!cut[c].empty()) m.addFaceSet(cutNames_[c], cut[c], "surface exposed by the cut '" + cutNames_[c] + "'");
+    if (!cut[c].empty()) mesh.addFaceSet(cutNames_[c], cut[c], "surface exposed by the cut '" + cutNames_[c] + "'");
 
   static const char* alias[6][2] = {{"left", "xmin"}, {"right", "xmax"}, {"front", "ymin"},
                                     {"back", "ymax"}, {"bottom", "zmin"}, {"top", "zmax"}};
-  for (auto& a : alias)
-    if (m.hasFaceSet(a[1])) m.addAlias(a[0], a[1]);
-  return m;
+  for (auto& name : alias)
+    if (mesh.hasFaceSet(name[1])) mesh.addAlias(name[0], name[1]);
+  return mesh;
 }
 
 }  // namespace fem3d

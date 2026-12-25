@@ -41,7 +41,7 @@ class LinearProperty final : public Property {
 // Piecewise-linear interpolation of (T_i, v_i), constant extrapolation outside the table.
 class TableProperty final : public Property {
  public:
-  TableProperty(std::vector<Real> T, std::vector<Real> v);
+  TableProperty(std::vector<Real> temperatures, std::vector<Real> values);
   Real value(Real T) const override;
   Real deriv(Real T) const override;
   std::string describe() const override;
@@ -56,7 +56,7 @@ struct Material {
   Real density = 1;                               // rho    [kg/m^3]
 };
 
-Material makeMaterial(const std::string& name, std::shared_ptr<const Property> k,
-                      Real density = 1, std::shared_ptr<const Property> c = nullptr);
+Material makeMaterial(const std::string& name, std::shared_ptr<const Property> conductivity,
+                      Real density = 1, std::shared_ptr<const Property> specificHeat = nullptr);
 
 }  // namespace fem3d

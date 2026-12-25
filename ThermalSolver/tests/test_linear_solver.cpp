@@ -12,58 +12,58 @@ namespace {
 
 // Strongly temperature-dependent conductivity: the Newton matrix is not symmetric.
 Problem nonlinearCube() {
-  Problem p;
-  p.mesh = cubeMesh(4, Cells::Mixed, 0.1);
-  p.materials = {makeMaterial("m", std::make_shared<LinearProperty>(10, 0.01, 300), 1000, constant(500))};
-  p.addHeatKernels();
-  p.dirichlet.push_back({"xmin", value(300)});
-  p.boundary.push_back({"xmax", std::make_shared<ConvectionBC>(200, 900)});
-  return p;
+  Problem problem;
+  problem.mesh = cubeMesh(4, Cells::Mixed, 0.1);
+  problem.materials = {makeMaterial("m", std::make_shared<LinearProperty>(10, 0.01, 300), 1000, constant(500))};
+  problem.addHeatKernels();
+  problem.dirichlet.push_back({"xmin", value(300)});
+  problem.boundary.push_back({"xmax", std::make_shared<ConvectionBC>(200, 900)});
+  return problem;
 }
 
 std::vector<LinearSolverType> directAndIterative() {
-  std::vector<LinearSolverType> t = {LinearSolverType::Auto, LinearSolverType::SparseLU, LinearSolverType::BiCGSTAB};
-  if (LinearSolver::hasPardiso()) t.insert(t.end(), {LinearSolverType::Pardiso, LinearSolverType::PardisoLU});
-  return t;
+  std::vector<LinearSolverType> types = {LinearSolverType::Auto, LinearSolverType::SparseLU, LinearSolverType::BiCGSTAB};
+  if (LinearSolver::hasPardiso()) types.insert(types.end(), {LinearSolverType::Pardiso, LinearSolverType::PardisoLU});
+  return types;
 }
 
 }  // namespace
 
 TEST(LinearSolver, AllGiveTheSameNonlinearSolution) {
-  const Problem p = nonlinearCube();
-  SolverOptions o;
-  o.linearSolver = LinearSolverType::SparseLU;
-  const HeatResult ref = HeatSolver(p, o).solveSteady();
+  const Problem problem = nonlinearCube();
+  SolverOptions options;
+  options.linearSolver = LinearSolverType::SparseLU;
+  const HeatResult ref = HeatSolver(problem, options).solveSteady();
   ASSERT_GT(ref.totalIterations(), 2);
-  for (LinearSolverType t : directAndIterative()) {
-    o.linearSolver = t;
-    const HeatResult r = HeatSolver(p, o).solveSteady();
-    EXPECT_LT((r.T - ref.T).cwiseAbs().maxCoeff(), 1e-7) << LinearSolver::create(t)->name();
-    EXPECT_EQ(r.totalIterations(), ref.totalIterations());   // a wrong (transposed) matrix would need more
+  for (LinearSolverType type : directAndIterative()) {
+    options.linearSolver = type;
+    const HeatResult result = HeatSolver(problem, options).solveSteady();
+    EXPECT_LT((result.T - ref.T).cwiseAbs().maxCoeff(), 1e-7) << LinearSolver::create(type)->name();
+    EXPECT_EQ(result.totalIterations(), ref.totalIterations());   // a wrong (transposed) matrix would need more
   }
-  o.method = NonlinearMethod::Picard;   // symmetric solvers
-  for (LinearSolverType t : {LinearSolverType::Auto, LinearSolverType::LDLT, LinearSolver::hasPardiso() ? LinearSolverType::Pardiso : LinearSolverType::CG}) {
-    o.linearSolver = t;
-    EXPECT_LT((HeatSolver(p, o).solveSteady().T - ref.T).cwiseAbs().maxCoeff(), 1e-6);
+  options.method = NonlinearMethod::Picard;   // symmetric solvers
+  for (LinearSolverType type : {LinearSolverType::Auto, LinearSolverType::LDLT, LinearSolver::hasPardiso() ? LinearSolverType::Pardiso : LinearSolverType::CG}) {
+    options.linearSolver = type;
+    EXPECT_LT((HeatSolver(problem, options).solveSteady().T - ref.T).cwiseAbs().maxCoeff(), 1e-6);
   }
 }
 
 TEST(LinearSolver, SingularSystemIsReported) {
-  Problem p = nonlinearCube();
-  p.dirichlet.clear();
-  p.boundary.clear();
-  p.boundary.push_back({"xmax", std::make_shared<FluxBC>([](const Vec3&, Real) { return 1e4; })});
-  for (NonlinearMethod m : {NonlinearMethod::Newton, NonlinearMethod::Picard}) {
+  Problem problem = nonlinearCube();
+  problem.dirichlet.clear();
+  problem.boundary.clear();
+  problem.boundary.push_back({"xmax", std::make_shared<FluxBC>([](const Vec3&, Real) { return 1e4; })});
+  for (NonlinearMethod method : {NonlinearMethod::Newton, NonlinearMethod::Picard}) {
     if (!LinearSolver::hasPardiso()) continue;
-    SolverOptions o;
-    o.method = m;
-    o.linearSolver = LinearSolverType::Pardiso;
-    p.initialTemperature = [](const Vec3&, Real) { return 300.0; };
+    SolverOptions options;
+    options.method = method;
+    options.linearSolver = LinearSolverType::Pardiso;
+    problem.initialTemperature = [](const Vec3&, Real) { return 300.0; };
     try {
-      HeatSolver(p, o).solveSteady();
+      HeatSolver(problem, options).solveSteady();
       ADD_FAILURE() << "no exception for a model without a temperature reference";
-    } catch (const std::runtime_error& e) {
-      EXPECT_NE(std::string(e.what()).find("singular"), std::string::npos) << e.what();
+    } catch (const std::runtime_error& error) {
+      EXPECT_NE(std::string(error.what()).find("singular"), std::string::npos) << error.what();
     }
   }
 }

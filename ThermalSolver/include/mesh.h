@@ -62,9 +62,9 @@ class Mesh {
   FaceSetInfo faceSetInfo(const std::string& name) const;
 
   // Geometry of one face computed with the face quadrature rule.
-  Real faceArea(const Face& f) const;
-  Vec3 faceCenter(const Face& f) const;   // average of the face nodes
-  Vec3 faceNormal(const Face& f) const;   // unit outward normal at the face center
+  Real faceArea(const Face& face) const;
+  Vec3 faceCenter(const Face& face) const;   // average of the face nodes
+  Vec3 faceNormal(const Face& face) const;   // unit outward normal at the face center
 
  private:
   std::vector<Index> conn_;               // node ids of all elements, one after another

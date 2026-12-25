@@ -17,7 +17,7 @@ class Kernel {
   // True if the kernel lumps by row sums; Problem::validate then checks that every element allows it.
   virtual bool rowSumLumped() const { return false; }
   // Re += residual contribution, Ke += dR/dT contribution (both element-local).
-  virtual void add(const QpData& q, ElemVec& Re, ElemMat& Ke) const = 0;
+  virtual void add(const QpData& qp, ElemVec& Re, ElemMat& Ke) const = 0;
 };
 
 class BoundaryKernel {
@@ -26,7 +26,7 @@ class BoundaryKernel {
   virtual std::string name() const = 0;
   virtual std::string describe() const = 0;
   // Re, Ke are face-local (nfn).
-  virtual void add(const FaceQpData& q, ElemVec& Re, ElemMat& Ke) const = 0;
+  virtual void add(const FaceQpData& qp, ElemVec& Re, ElemMat& Ke) const = 0;
 };
 
 }  // namespace fem3d

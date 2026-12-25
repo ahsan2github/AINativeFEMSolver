@@ -36,7 +36,7 @@ def test_convection_bar_through_json(runner):
         {"name": "query_heat_flow", "arguments": {"surface": "left"}},
     ]
     replies = runner.run(calls)
-    assert all(r["ok"] for r in replies), [r.get("error") for r in replies]
+    assert all(reply["ok"] for reply in replies), [reply.get("error") for reply in replies]
     q = (T0 - Tinf) / (L / k + 1 / h)
     assert replies[-1]["result"]["heat_flow"] == pytest.approx(q * A, rel=1e-5)
 
@@ -46,33 +46,33 @@ def test_arguments_as_json_string_are_accepted(runner):
 
 
 def test_schema_errors_are_readable(runner):
-    r = runner.call("create_voxel_grid", {"size": [0.01, 0.01], "voxel_size": 0.001})
-    assert not r["ok"] and "size" in r["error"]
-    r = runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.001, "units": "mm"})
-    assert not r["ok"] and "unknown argument" in r["error"] and "voxel_size" in r["error"]
-    r = runner.call("make_mesh", {})
-    assert not r["ok"] and "create_voxel_grid" in r["error"]
+    reply = runner.call("create_voxel_grid", {"size": [0.01, 0.01], "voxel_size": 0.001})
+    assert not reply["ok"] and "size" in reply["error"]
+    reply = runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.001, "units": "mm"})
+    assert not reply["ok"] and "unknown argument" in reply["error"] and "voxel_size" in reply["error"]
+    reply = runner.call("make_mesh", {})
+    assert not reply["ok"] and "create_voxel_grid" in reply["error"]
     ok(runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.001}))
-    r = runner.call("add_heat_flux", {"surface": "top", "flux": 1e4, "power": 3})
-    assert not r["ok"] and "exactly one of" in r["error"]
-    r = runner.call("subtract_cylinder", {"name": "hole", "center": [0, 0, 0], "axis": "w", "radius": 0.001})
-    assert not r["ok"] and "axis" in r["error"]
+    reply = runner.call("add_heat_flux", {"surface": "top", "flux": 1e4, "power": 3})
+    assert not reply["ok"] and "exactly one of" in reply["error"]
+    reply = runner.call("subtract_cylinder", {"name": "hole", "center": [0, 0, 0], "axis": "w", "radius": 0.001})
+    assert not reply["ok"] and "axis" in reply["error"]
 
 
 def test_solver_errors_come_back_as_messages(runner):
     ok(runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.001}))
-    r = runner.call("fix_temperature", {"surface": "topp", "temperature": 300})
-    assert not r["ok"] and "Available:" in r["error"] and "zmax (bottom, top)" not in r["error"]
-    r = runner.call("solve_steady", {})
-    assert not r["ok"] and "set_material" in r["error"]
+    reply = runner.call("fix_temperature", {"surface": "topp", "temperature": 300})
+    assert not reply["ok"] and "Available:" in reply["error"] and "zmax (bottom, top)" not in reply["error"]
+    reply = runner.call("solve_steady", {})
+    assert not reply["ok"] and "set_material" in reply["error"]
 
 
 def test_surface_enum_follows_the_model(runner):
-    before = {t["function"]["name"]: t["function"] for t in runner.tools()}
+    before = {tool["function"]["name"]: tool["function"] for tool in runner.tools()}
     assert "enum" not in before["fix_temperature"]["parameters"]["properties"]["surface"]
     ok(runner.call("create_voxel_grid", {"size": [0.02, 0.01, 0.003], "voxel_size": 0.0005}))
     ok(runner.call("subtract_cylinder", {"name": "bolt_hole", "center": [0.017, 0.005, 0], "axis": "z", "radius": 0.0025}))
-    tools = {t["function"]["name"]: t["function"] for t in runner.tools()}
+    tools = {tool["function"]["name"]: tool["function"] for tool in runner.tools()}
     names = tools["fix_temperature"]["parameters"]["properties"]["surface"]["enum"]
     assert {"bolt_hole", "top", "zmax", "exterior"} <= set(names)
     assert "enum" not in tools["define_surface"]["parameters"]["properties"]["name"]
@@ -80,12 +80,12 @@ def test_surface_enum_follows_the_model(runner):
 
 def test_example_plate_runs(runner, tmp_path):
     calls = json.loads((ROOT / "examples" / "plate_laser.json").read_text())
-    for c in calls:   # keep the test output out of the source tree
-        if c["name"] == "export_vtk":
-            c["arguments"]["path"] = str(tmp_path / "plate")
+    for call in calls:   # keep the test output out of the source tree
+        if call["name"] == "export_vtk":
+            call["arguments"]["path"] = str(tmp_path / "plate")
     replies = runner.run(calls)
-    assert all(r["ok"] for r in replies), [r.get("error") for r in replies]
-    balance = next(r for r in replies if r["function"] == "query_energy_balance")["result"]
+    assert all(reply["ok"] for reply in replies), [reply.get("error") for reply in replies]
+    balance = next(reply for reply in replies if reply["function"] == "query_energy_balance")["result"]
     assert balance["relative_imbalance"] < 1e-6
 
 
@@ -96,24 +96,24 @@ def test_log_records_calls(runner):
 
 def test_material_library_through_json(runner):
     materials = ok(runner.call("list_materials"))["materials"]
-    steel = next(m for m in materials if m["name"] == "aisi_304")
+    steel = next(material for material in materials if material["name"] == "aisi_304")
     assert steel["conductivity"] == pytest.approx(14.7, abs=0.1) and steel["temperature_dependent"]
-    tools = {t["function"]["name"]: t["function"] for t in runner.tools()}
+    tools = {tool["function"]["name"]: tool["function"] for tool in runner.tools()}
     names = tools["assign_material"]["parameters"]["properties"]["name"]["enum"]
     assert {"aisi_304", "stainless_steel_304", "copper"} <= set(names)
     assert "enum" not in tools["set_material"]["parameters"]["properties"]["name"]
     ok(runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.005}))
     assert ok(runner.call("assign_material", {"name": "stainless_steel_304"}))["name"] == "aisi_304"
-    r = runner.call("assign_material", {"name": "vibranium"})
-    assert not r["ok"] and "Available: aisi_304" in r["error"]
+    reply = runner.call("assign_material", {"name": "vibranium"})
+    assert not reply["ok"] and "Available: aisi_304" in reply["error"]
 
 
 def test_new_material_needs_only_a_json_entry(tmp_path):
     path = tmp_path / "materials.json"
     path.write_text(json.dumps({"materials": [{"name": "my_alloy", "conductivity": 12.5}]}))
-    r = ToolRunner(materials_path=path)
-    ok(r.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.005}))
-    assert ok(r.call("assign_material", {"name": "my_alloy"}))["elements_assigned"] == 8
+    runner = ToolRunner(materials_path=path)
+    ok(runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.005}))
+    assert ok(runner.call("assign_material", {"name": "my_alloy"}))["elements_assigned"] == 8
     path.write_text(json.dumps({"materials": [{"name": "my_alloy", "conductivity": 0}]}))
     with pytest.raises(ValueError, match="my_alloy.*conductivity"):
         ToolRunner(materials_path=path)
@@ -122,22 +122,22 @@ def test_new_material_needs_only_a_json_entry(tmp_path):
 def test_library_material_reproduces_the_example():
     """demo_steel holds the values that plate_laser.json gives to set_material."""
     calls = json.loads((ROOT / "examples" / "plate_laser.json").read_text())
-    calls = [c for c in calls if c["name"] not in ("export_vtk", "describe_model")]
-    for c in calls:
-        if c["name"] == "solve_transient":
-            c["arguments"]["end_time"] = 0.2
-        if c["name"].startswith("query"):
-            c["arguments"].pop("time", None)
-    library = [{"name": "assign_material", "arguments": {"name": "demo_steel"}} if c["name"] == "set_material" else c
-               for c in calls]
+    calls = [call for call in calls if call["name"] not in ("export_vtk", "describe_model")]
+    for call in calls:
+        if call["name"] == "solve_transient":
+            call["arguments"]["end_time"] = 0.2
+        if call["name"].startswith("query"):
+            call["arguments"].pop("time", None)
+    library = [{"name": "assign_material", "arguments": {"name": "demo_steel"}} if call["name"] == "set_material" else call
+               for call in calls]
     skip = {"set_material", "assign_material", "solve_transient"}   # different reply name, wall time
-    given, stored = ([r for r in ToolRunner().run(c) if r["function"] not in skip] for c in (calls, library))
-    assert all(r["ok"] for r in given) and given == stored
+    given, stored = ([reply for reply in ToolRunner().run(call) if reply["function"] not in skip] for call in (calls, library))
+    assert all(reply["ok"] for reply in given) and given == stored
 
 
 def test_pardiso_is_offered_only_if_built_in(runner):
-    solver = next(t["function"] for t in runner.tools() if t["function"]["name"] == "set_solver_options")
+    solver = next(tool["function"] for tool in runner.tools() if tool["function"]["name"] == "set_solver_options")
     assert ("pardiso" in solver["parameters"]["properties"]["linear_solver"]["enum"]) == runner.pyfem3d.has_pardiso()
     ok(runner.call("create_voxel_grid", {"size": [0.01, 0.01, 0.01], "voxel_size": 0.005}))
-    r = runner.call("set_solver_options", {"linear_solver": "pardiso"})
-    assert r["ok"] == runner.pyfem3d.has_pardiso()
+    reply = runner.call("set_solver_options", {"linear_solver": "pardiso"})
+    assert reply["ok"] == runner.pyfem3d.has_pardiso()

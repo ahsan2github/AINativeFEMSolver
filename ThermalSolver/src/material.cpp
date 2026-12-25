@@ -7,18 +7,18 @@
 namespace fem3d {
 
 std::string ConstantProperty::describe() const {
-  std::ostringstream s;
-  s << "constant " << v_;
-  return s.str();
+  std::ostringstream text;
+  text << "constant " << v_;
+  return text.str();
 }
 
 std::string LinearProperty::describe() const {
-  std::ostringstream s;
-  s << v0_ << " * (1 + " << beta_ << " * (T - " << Tref_ << "))";
-  return s.str();
+  std::ostringstream text;
+  text << v0_ << " * (1 + " << beta_ << " * (T - " << Tref_ << "))";
+  return text.str();
 }
 
-TableProperty::TableProperty(std::vector<Real> T, std::vector<Real> v) : T_(std::move(T)), v_(std::move(v)) {
+TableProperty::TableProperty(std::vector<Real> temperatures, std::vector<Real> values) : T_(std::move(temperatures)), v_(std::move(values)) {
   if (T_.size() != v_.size() || T_.empty()) throw std::invalid_argument("TableProperty: T and value tables must be non-empty and equally long");
   for (size_t i = 1; i < T_.size(); ++i)
     if (!(T_[i] > T_[i - 1])) throw std::invalid_argument("TableProperty: temperatures must be strictly increasing");
@@ -39,19 +39,19 @@ Real TableProperty::deriv(Real T) const {
 }
 
 std::string TableProperty::describe() const {
-  std::ostringstream s;
-  s << "table of " << T_.size() << " points from T = " << T_.front() << " to " << T_.back();
-  return s.str();
+  std::ostringstream text;
+  text << "table of " << T_.size() << " points from T = " << T_.front() << " to " << T_.back();
+  return text.str();
 }
 
-Material makeMaterial(const std::string& name, std::shared_ptr<const Property> k, Real density,
-                      std::shared_ptr<const Property> c) {
-  Material m;
-  m.name = name;
-  m.conductivity = std::move(k);
-  m.density = density;
-  m.specificHeat = std::move(c);
-  return m;
+Material makeMaterial(const std::string& name, std::shared_ptr<const Property> conductivity, Real density,
+                      std::shared_ptr<const Property> specificHeat) {
+  Material material;
+  material.name = name;
+  material.conductivity = std::move(conductivity);
+  material.density = density;
+  material.specificHeat = std::move(specificHeat);
+  return material;
 }
 
 }  // namespace fem3d

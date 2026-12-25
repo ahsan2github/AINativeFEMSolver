@@ -24,20 +24,20 @@ SettingsViewModel::SettingsViewModel(SolverService &solver, LlamaServer &llama, 
 void SettingsViewModel::findModels()
 {
     m_models.clear();
-    for (const ModelFile &m : workbench::findModels(QDir::homePath().toStdString()))
-        m_models << QVariantMap{{"name", QString::fromStdString(m.name)}, {"path", QString::fromStdString(m.path)},
-                                {"size", tr("%1 GB").arg(double(m.bytes) / 1e9, 0, 'f', 1)}};
+    for (const ModelFile &model : workbench::findModels(QDir::homePath().toStdString()))
+        m_models << QVariantMap{{"name", QString::fromStdString(model.name)}, {"path", QString::fromStdString(model.path)},
+                                {"size", tr("%1 GB").arg(double(model.bytes) / 1e9, 0, 'f', 1)}};
     emit modelsChanged();
 }
 
 void SettingsViewModel::loadModel()
 {
-    LlamaOptions o;
-    o.serverPath = serverPath().toStdString();
-    o.modelPath = modelPath().toStdString();
-    o.contextSize = contextSize();
-    o.thinking = thinking();
-    m_llama.start(o);
+    LlamaOptions options;
+    options.serverPath = serverPath().toStdString();
+    options.modelPath = modelPath().toStdString();
+    options.contextSize = contextSize();
+    options.thinking = thinking();
+    m_llama.start(options);
 }
 
 void SettingsViewModel::unloadModel() { m_llama.stop(); }
@@ -56,9 +56,9 @@ QString SettingsViewModel::modelPath() const { return m_settings.value("llm/mode
 void SettingsViewModel::setModelPath(const QString &path) { store("llm/model", path); }
 QString SettingsViewModel::modelName() const
 {
-    for (const QVariant &m : m_models)
-        if (m.toMap().value("path") == modelPath())
-            return m.toMap().value("name").toString();
+    for (const QVariant &model : m_models)
+        if (model.toMap().value("path") == modelPath())
+            return model.toMap().value("name").toString();
     return QFileInfo(modelPath()).completeBaseName();
 }
 

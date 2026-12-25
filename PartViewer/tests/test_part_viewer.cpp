@@ -25,24 +25,24 @@ static int failures = 0;
 #define CHECK(x) \
   do { if (!(x)) { ++failures; std::cerr << __FILE__ << ":" << __LINE__ << ": " #x "\n"; } } while (0)
 
-constexpr int W = 800, H = 500;
+constexpr int kWidth = 800, kHeight = 500;
 constexpr GLenum FRAMEBUFFER = 0x8D40, RENDERBUFFER = 0x8D41, COLOR0 = 0x8CE0, DEPTH_STENCIL = 0x821A, D24S8 = 0x88F0;
 
 struct Target {                                   // window, context and framebuffer
-  HWND hwnd = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, W, H, nullptr, nullptr, nullptr, nullptr);
+  HWND hwnd = CreateWindowA("STATIC", "", WS_POPUP, 0, 0, kWidth, kHeight, nullptr, nullptr, nullptr, nullptr);
   HDC dc = GetDC(hwnd);
   HGLRC rc = nullptr;
   GLuint fbo = 0;
   void(APIENTRY* bind)(GLenum, GLuint) = nullptr;
   Target() {
-    PIXELFORMATDESCRIPTOR p{};
-    p.nSize = sizeof p;
-    p.nVersion = 1;
-    p.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
-    p.cColorBits = 32;
-    p.cDepthBits = 24;
-    p.cStencilBits = 8;
-    SetPixelFormat(dc, ChoosePixelFormat(dc, &p), &p);
+    PIXELFORMATDESCRIPTOR format{};
+    format.nSize = sizeof format;
+    format.nVersion = 1;
+    format.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    format.cColorBits = 32;
+    format.cDepthBits = 24;
+    format.cStencilBits = 8;
+    SetPixelFormat(dc, ChoosePixelFormat(dc, &format), &format);
     rc = wglCreateContext(dc);
     wglMakeCurrent(dc, rc);
     const auto gen = (void(APIENTRY*)(GLsizei, GLuint*))wglGetProcAddress("glGenFramebuffers");
@@ -56,10 +56,10 @@ struct Target {                                   // window, context and framebu
     genR(2, rb);
     bind(FRAMEBUFFER, fbo);
     bindR(RENDERBUFFER, rb[0]);
-    store(RENDERBUFFER, GL_RGBA8, W, H);
+    store(RENDERBUFFER, GL_RGBA8, kWidth, kHeight);
     attach(FRAMEBUFFER, COLOR0, RENDERBUFFER, rb[0]);
     bindR(RENDERBUFFER, rb[1]);
-    store(RENDERBUFFER, D24S8, W, H);
+    store(RENDERBUFFER, D24S8, kWidth, kHeight);
     attach(FRAMEBUFFER, DEPTH_STENCIL, RENDERBUFFER, rb[1]);
   }
   ~Target() {
@@ -70,36 +70,36 @@ struct Target {                                   // window, context and framebu
 };
 
 struct Picture {
-  std::vector<unsigned char> bgr = std::vector<unsigned char>(W * H * 3);
+  std::vector<unsigned char> bgr = std::vector<unsigned char>(kWidth * kHeight * 3);
   int covered = 0;                                // pixels that are not background (white), without the axes corner
   double centerX = 0;
-  bool operator==(const Picture& o) const { return bgr == o.bgr; }
+  bool operator==(const Picture& other) const { return bgr == other.bgr; }
 };
 
 static Target* target = nullptr;
 
-static Picture draw(PartViewer& v, const char* name) {
+static Picture draw(PartViewer& viewer, const char* name) {
   target->bind(FRAMEBUFFER, target->fbo);
-  v.render(W, H);
+  viewer.render(kWidth, kHeight);
   target->bind(FRAMEBUFFER, target->fbo);
-  Picture p;
+  Picture picture;
   glPixelStorei(GL_PACK_ALIGNMENT, 1);
-  glReadPixels(0, 0, W, H, 0x80E0 /*GL_BGR*/, GL_UNSIGNED_BYTE, p.bgr.data());
-  for (int y = 0; y < H; ++y)
-    for (int x = 0; x < W; ++x) {
-      if (x > W - 130 && y < 130) continue;
-      const unsigned char* c = &p.bgr[3 * (y * W + x)];
-      if (c[0] < 250 || c[1] < 250 || c[2] < 250) ++p.covered, p.centerX += x;
+  glReadPixels(0, 0, kWidth, kHeight, 0x80E0 /*GL_BGR*/, GL_UNSIGNED_BYTE, picture.bgr.data());
+  for (int y = 0; y < kHeight; ++y)
+    for (int x = 0; x < kWidth; ++x) {
+      if (x > kWidth - 130 && y < 130) continue;
+      const unsigned char* pixel = &picture.bgr[3 * (y * kWidth + x)];
+      if (pixel[0] < 250 || pixel[1] < 250 || pixel[2] < 250) ++picture.covered, picture.centerX += x;
     }
-  if (p.covered) p.centerX /= p.covered;
+  if (picture.covered) picture.centerX /= picture.covered;
   if (const char* folder = std::getenv("PARTVIEWER_SHOTS")) {
-    BITMAPFILEHEADER f{0x4D42, DWORD(54 + p.bgr.size()), 0, 0, 54};
-    BITMAPINFOHEADER i{sizeof i, W, H, 1, 24, BI_RGB, 0, 0, 0, 0, 0};
+    BITMAPFILEHEADER fileHeader{0x4D42, DWORD(54 + picture.bgr.size()), 0, 0, 54};
+    BITMAPINFOHEADER infoHeader{sizeof infoHeader, kWidth, kHeight, 1, 24, BI_RGB, 0, 0, 0, 0, 0};
     std::ofstream os(std::filesystem::path(folder) / (std::string(name) + ".bmp"), std::ios::binary);
-    os.write(reinterpret_cast<char*>(&f), sizeof f).write(reinterpret_cast<char*>(&i), sizeof i);
-    os.write(reinterpret_cast<char*>(p.bgr.data()), std::streamsize(p.bgr.size()));
+    os.write(reinterpret_cast<char*>(&fileHeader), sizeof fileHeader).write(reinterpret_cast<char*>(&infoHeader), sizeof infoHeader);
+    os.write(reinterpret_cast<char*>(picture.bgr.data()), std::streamsize(picture.bgr.size()));
   }
-  return p;
+  return picture;
 }
 
 int main() try {
@@ -116,41 +116,41 @@ int main() try {
   Target window;
   target = &window;
   {
-    PartViewer v;
-    v.setColors({1, 1, 1}, {0.1, 0.1, 0.1});
-    CHECK(draw(v, "empty").covered == 0);
+    PartViewer viewer;
+    viewer.setColors({1, 1, 1}, {0.1, 0.1, 0.1});
+    CHECK(draw(viewer, "empty").covered == 0);
 
-    CHECK(v.show(brep).empty());
-    const Picture first = draw(v, "part");
-    CHECK(first.covered > W * H / 10 && first.covered < W * H * 9 / 10);
-    CHECK(std::abs(first.centerX - W / 2) < 60);
+    CHECK(viewer.show(brep).empty());
+    const Picture first = draw(viewer, "part");
+    CHECK(first.covered > kWidth * kHeight / 10 && first.covered < kWidth * kHeight * 9 / 10);
+    CHECK(std::abs(first.centerX - kWidth / 2) < 60);
 
-    v.startRotation(400, 250);
-    v.rotate(520, 200);
-    const Picture turned = draw(v, "rotated");
-    CHECK(!(turned == first) && turned.covered > W * H / 20);
-    v.pan(100, 0);
-    CHECK(std::abs(draw(v, "panned").centerX - turned.centerX - 100) < 15);        // follows the mouse
-    v.zoom(400, 250, -4);
-    CHECK(draw(v, "zoomed_out").covered < turned.covered * 3 / 4);
-    CHECK(v.show(brep).empty());                                                   // same size: the camera stays
-    CHECK(draw(v, "again").covered < turned.covered * 3 / 4);
-    v.lookFromCorner();
-    CHECK(std::abs(draw(v, "corner").covered - first.covered) < first.covered / 50);
+    viewer.startRotation(400, 250);
+    viewer.rotate(520, 200);
+    const Picture turned = draw(viewer, "rotated");
+    CHECK(!(turned == first) && turned.covered > kWidth * kHeight / 20);
+    viewer.pan(100, 0);
+    CHECK(std::abs(draw(viewer, "panned").centerX - turned.centerX - 100) < 15);        // follows the mouse
+    viewer.zoom(400, 250, -4);
+    CHECK(draw(viewer, "zoomed_out").covered < turned.covered * 3 / 4);
+    CHECK(viewer.show(brep).empty());                                                   // same size: the camera stays
+    CHECK(draw(viewer, "again").covered < turned.covered * 3 / 4);
+    viewer.lookFromCorner();
+    CHECK(std::abs(draw(viewer, "corner").covered - first.covered) < first.covered / 50);
 
-    CHECK(v.show(obj).empty());
-    CHECK(draw(v, "mesh").covered > W * H / 10);                                   // fitted to the new size
+    CHECK(viewer.show(obj).empty());
+    CHECK(draw(viewer, "mesh").covered > kWidth * kHeight / 10);                                   // fitted to the new size
 
-    CHECK(!v.show((dir / "bad.obj").generic_u8string()).empty());
-    CHECK(!v.show((dir / "missing.brep").generic_u8string()).empty());
-    CHECK(draw(v, "after_error").covered == 0);
-    CHECK(v.show("").empty());
+    CHECK(!viewer.show((dir / "bad.obj").generic_u8string()).empty());
+    CHECK(!viewer.show((dir / "missing.brep").generic_u8string()).empty());
+    CHECK(draw(viewer, "after_error").covered == 0);
+    CHECK(viewer.show("").empty());
   }
   { PartViewer second; CHECK(second.show(brep).empty()); }                         // the first one cleaned up
   std::filesystem::remove_all(dir);
   std::cout << (failures ? "FAILED\n" : "all part viewer tests passed\n");
   return failures != 0;
-} catch (const std::exception& e) {
-  std::cerr << e.what() << "\n";
+} catch (const std::exception& error) {
+  std::cerr << error.what() << "\n";
   return 1;
 }

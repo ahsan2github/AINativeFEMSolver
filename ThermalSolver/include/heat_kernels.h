@@ -13,7 +13,7 @@ using SpaceTimeFunction = std::function<Real(const Vec3& x, Real t)>;
 class DiffusionKernel final : public Kernel {
  public:
   std::string name() const override { return "Diffusion"; }
-  void add(const QpData& q, ElemVec& Re, ElemMat& Ke) const override;
+  void add(const QpData& qp, ElemVec& Re, ElemMat& Ke) const override;
 };
 
 // R_a -= N_a Q(x, t), optionally only on selected elements.
@@ -22,7 +22,7 @@ class SourceKernel final : public Kernel {
   explicit SourceKernel(SpaceTimeFunction Q, std::vector<char> elemMask = {})
       : Q_(std::move(Q)), mask_(std::move(elemMask)) {}
   std::string name() const override { return "Source"; }
-  void add(const QpData& q, ElemVec& Re, ElemMat& Ke) const override;
+  void add(const QpData& qp, ElemVec& Re, ElemMat& Ke) const override;
  private:
   SpaceTimeFunction Q_;
   std::vector<char> mask_;
@@ -35,7 +35,7 @@ class CapacityKernel final : public Kernel {
   std::string name() const override { return lumped_ ? "Capacity(lumped)" : "Capacity"; }
   bool transientOnly() const override { return true; }
   bool rowSumLumped() const override { return lumped_; }
-  void add(const QpData& q, ElemVec& Re, ElemMat& Ke) const override;
+  void add(const QpData& qp, ElemVec& Re, ElemMat& Ke) const override;
  private:
   bool lumped_;
 };

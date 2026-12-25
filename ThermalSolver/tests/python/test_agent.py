@@ -24,9 +24,9 @@ def test_replay_runs_and_logs(tmp_path):
     result = Agent(ReplayClient(BAR, "bar done"), log_path=log, verbose=False).run("copper bar")
     assert result["stop"] == "answer" and result["answer"] == "bar done"
     assert result["tool_calls"] == len(BAR) and result["errors"] == 0
-    events = [json.loads(l) for l in log.read_text(encoding="utf-8").splitlines()]
+    events = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
     assert events[0]["type"] == "start" and events[-1]["type"] == "final"
-    tools = [e for e in events if e["type"] == "tool"]
+    tools = [event for event in events if event["type"] == "tool"]
     assert abs(tools[-1]["reply"]["result"]["value"] - 373.15) < 1e-6
 
 
@@ -43,8 +43,8 @@ def test_error_reply_reaches_the_model():
     client.chat = spy
     result = Agent(client, verbose=False).run("bar with a bad call")
     assert result["errors"] == 1 and result["stop"] == "answer"
-    tool_msgs = [m for m in seen if m.get("role") == "tool"]
-    assert any('"ok": false' in m["content"] for m in tool_msgs)
+    tool_msgs = [message for message in seen if message.get("role") == "tool"]
+    assert any('"ok": false' in message["content"] for message in tool_msgs)
 
 
 def test_max_turns_stops():
@@ -53,10 +53,10 @@ def test_max_turns_stops():
 
 
 def test_text_fallback_parsers():
-    q = 'ok <tool_call>{"name": "describe_model", "arguments": {}}</tool_call>'
-    assert calls_from_text(q) == [{"name": "describe_model", "arguments": {}}]
-    f = '```json\n{"name": "solve_steady", "arguments": {}}\n```'
-    assert calls_from_text(f)[0]["name"] == "solve_steady"
+    tagged = 'ok <tool_call>{"name": "describe_model", "arguments": {}}</tool_call>'
+    assert calls_from_text(tagged) == [{"name": "describe_model", "arguments": {}}]
+    fenced = '```json\n{"name": "solve_steady", "arguments": {}}\n```'
+    assert calls_from_text(fenced)[0]["name"] == "solve_steady"
     assert calls_from_text("The maximum temperature is 373 K.") == []
 
 

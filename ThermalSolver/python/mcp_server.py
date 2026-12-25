@@ -61,7 +61,7 @@ class SolverTools:
         self._template = make_runner()          # supplies the schema; also makes a broken build fail at start-up
         self.info = {"name": self._template.schema["name"], "version": self._template.schema["version"]}
         self.instructions = self._template.system_prompt()
-        self._changes_geometry = {f["name"] for f in self._template.schema["functions"] if f["group"] == "geometry"}
+        self._changes_geometry = {function["name"] for function in self._template.schema["functions"] if function["group"] == "geometry"}
         self._changes_geometry -= {"generate_mesh"}      # meshing a part does not change its shape
         self._revision: dict[str, int] = {}     # model_id -> how often its geometry was changed
         self._folder: Path | None = None        # for exported geometry
@@ -91,17 +91,17 @@ class SolverTools:
                              "required": ["model_id"]},
              "annotations": {"readOnlyHint": True, "openWorldHint": False}},
         ]
-        for t in self._template.tools(with_surface_enums=False):
-            f = t["function"]
-            schema = copy.deepcopy(f["parameters"])
+        for tool in self._template.tools(with_surface_enums=False):
+            function = tool["function"]
+            schema = copy.deepcopy(function["parameters"])
             schema["properties"] = {"model_id": _MODEL_ID, **schema.get("properties", {})}
             schema["required"] = ["model_id", *schema.get("required", [])]
-            tools.append({"name": f["name"], "description": f["description"], "inputSchema": schema,
-                          "annotations": {"readOnlyHint": f["name"] in _READ_ONLY, "openWorldHint": False}})
+            tools.append({"name": function["name"], "description": function["description"], "inputSchema": schema,
+                          "annotations": {"readOnlyHint": function["name"] in _READ_ONLY, "openWorldHint": False}})
         return tools
 
     def has(self, name: str) -> bool:
-        return any(t["name"] == name for t in self.definitions)
+        return any(tool["name"] == name for tool in self.definitions)
 
     def call(self, name: str, arguments: dict) -> tuple[bool, dict]:
         """(ok, result or {"error": message})."""
@@ -147,14 +147,14 @@ class SolverTools:
                 pass
         try:
             path = self._models[model_id].part.write_geometry(self._folder / f"{model_id}_{revision}")
-        except (ValueError, RuntimeError) as e:
-            return False, {"error": str(e)}
+        except (ValueError, RuntimeError) as error:
+            return False, {"error": str(error)}
         return True, {"revision": revision, "path": path.as_posix() if path else None}
 
     def _check_tables(self, model_id: str, name: str, arguments: dict, result: dict) -> None:
         """Warn when a solve leaves the range of a material table: the solver silently holds the end value there."""
         tables = self._tables.setdefault(model_id, {})
-        whole_part = not any(k in arguments for k in ("region_min", "region_max", "solid"))
+        whole_part = not any(key in arguments for key in ("region_min", "region_max", "solid"))
         if name in ("create_voxel_grid", "create_part", "import_cad") or (name in ("set_material", "set_material_table", "assign_material") and whole_part):
             tables.clear()                      # new geometry, or a material that replaces all others
         if name == "set_material_table":
@@ -204,8 +204,8 @@ class McpServer:
     def _receive(self, line: str) -> None:
         try:
             msg = json.loads(line)
-        except json.JSONDecodeError as e:
-            self._send({"id": None, "error": {"code": PARSE_ERROR, "message": f"not valid JSON: {e}"}})
+        except json.JSONDecodeError as error:
+            self._send({"id": None, "error": {"code": PARSE_ERROR, "message": f"not valid JSON: {error}"}})
             return
         if not isinstance(msg, dict) or not isinstance(msg.get("method"), str):
             if isinstance(msg, dict) and ("result" in msg or "error" in msg):
@@ -219,8 +219,8 @@ class McpServer:
             return
         try:
             result = self._request(msg["id"], msg["method"], params)
-        except RpcError as e:
-            self._send({"id": msg["id"], "error": e.body})
+        except RpcError as error:
+            self._send({"id": msg["id"], "error": error.body})
         else:
             if result is not None:              # None: the worker thread will answer
                 self._reply(msg["id"], result)
@@ -295,9 +295,9 @@ class McpServer:
                                            else json.dumps(body, ensure_ascii=False)}], "isError": not ok}
                     if ok:
                         result["structuredContent"] = body
-                except Exception as e:                                           # a bug, not a bad argument
+                except Exception as exception:                                           # a bug, not a bad argument
                     traceback.print_exc(file=sys.stderr)
-                    error = {"code": INTERNAL_ERROR, "message": f"{type(e).__name__}: {e}"}
+                    error = {"code": INTERNAL_ERROR, "message": f"{type(exception).__name__}: {exception}"}
             with self._state_lock:
                 self._pending.discard(request_id)
                 skip = request_id in self._cancelled
@@ -323,8 +323,8 @@ def main() -> int:
     reader = open(0, encoding="utf-8", closefd=False)
     try:
         tools = SolverTools()
-    except (ImportError, ValueError, OSError) as e:
-        print(f"fem3d MCP server cannot start: {e}", file=sys.stderr)
+    except (ImportError, ValueError, OSError) as error:
+        print(f"fem3d MCP server cannot start: {error}", file=sys.stderr)
         return 1
     print("fem3d MCP server ready", file=sys.stderr, flush=True)
     McpServer(tools, reader, writer).serve()

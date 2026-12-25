@@ -49,9 +49,9 @@ namespace {
 const Quantity_Color kPart(0.36, 0.55, 0.75, Quantity_TOC_sRGB);
 constexpr V3d_TypeOfOrientation kCorner = V3d_XposYnegZpos;   // front, right and top are visible
 
-Quantity_Color toOcct(const Color& c) { return Quantity_Color(c.r, c.g, c.b, Quantity_TOC_sRGB); }
+Quantity_Color toOcct(const Color& color) { return Quantity_Color(color.r, color.g, color.b, Quantity_TOC_sRGB); }
 
-gp_Pnt point(const SurfaceMesh& m, int i) { return gp_Pnt(m.points[i][0], m.points[i][1], m.points[i][2]); }
+gp_Pnt point(const SurfaceMesh& mesh, int i) { return gp_Pnt(mesh.points[i][0], mesh.points[i][1], mesh.points[i][2]); }
 
 // The polygons of a mesh with their edges: flat shading, so that every element face can be seen.
 class MeshObject : public AIS_InteractiveObject {
@@ -68,43 +68,43 @@ public:
 private:
   void Compute(const occ::handle<PrsMgr_PresentationManager>&, const occ::handle<Prs3d_Presentation>& prs, const int) override {
     int corners = 0, triangles = 0;
-    for (const auto& f : mesh_.faces) {
-      corners += int(f.size());
-      triangles += int(f.size()) - 2;
+    for (const auto& face : mesh_.faces) {
+      corners += int(face.size());
+      triangles += int(face.size()) - 2;
     }
     if (triangles == 0) return;
     occ::handle<Graphic3d_ArrayOfTriangles> area = new Graphic3d_ArrayOfTriangles(corners, 3 * triangles, true);
     occ::handle<Graphic3d_ArrayOfSegments> lines = new Graphic3d_ArrayOfSegments(corners, 2 * corners);
     int first = 1;
-    for (const auto& f : mesh_.faces) {
-      const int n = int(f.size());
+    for (const auto& face : mesh_.faces) {
+      const int count = int(face.size());
       gp_XYZ normal(0, 0, 0);                     // Newell: works for any polygon
-      for (int a = 0; a < n; ++a) normal += point(mesh_, f[a]).XYZ().Crossed(point(mesh_, f[(a + 1) % n]).XYZ());
+      for (int a = 0; a < count; ++a) normal += point(mesh_, face[a]).XYZ().Crossed(point(mesh_, face[(a + 1) % count]).XYZ());
       const gp_Dir direction = normal.Modulus() > 1e-30 ? gp_Dir(normal) : gp_Dir(0, 0, 1);
-      for (int a = 0; a < n; ++a) {
-        area->AddVertex(point(mesh_, f[a]), direction);
-        lines->AddVertex(point(mesh_, f[a]));
-        lines->AddEdges(first + a, first + (a + 1) % n);
+      for (int a = 0; a < count; ++a) {
+        area->AddVertex(point(mesh_, face[a]), direction);
+        lines->AddVertex(point(mesh_, face[a]));
+        lines->AddEdges(first + a, first + (a + 1) % count);
       }
-      for (int a = 2; a < n; ++a) area->AddTriangleEdges(first, first + a - 1, first + a);
-      first += n;
+      for (int a = 2; a < count; ++a) area->AddTriangleEdges(first, first + a - 1, first + a);
+      first += count;
     }
-    occ::handle<Graphic3d_Group> g = prs->NewGroup();
-    g->SetGroupPrimitivesAspect(myDrawer->ShadingAspect()->Aspect());
-    g->AddPrimitiveArray(area);
-    g = prs->NewGroup();
-    g->SetGroupPrimitivesAspect(myDrawer->FaceBoundaryAspect()->Aspect());
-    g->AddPrimitiveArray(lines);
+    occ::handle<Graphic3d_Group> group = prs->NewGroup();
+    group->SetGroupPrimitivesAspect(myDrawer->ShadingAspect()->Aspect());
+    group->AddPrimitiveArray(area);
+    group = prs->NewGroup();
+    group->SetGroupPrimitivesAspect(myDrawer->FaceBoundaryAspect()->Aspect());
+    group->AddPrimitiveArray(lines);
   }
   void ComputeSelection(const occ::handle<SelectMgr_Selection>&, const int) override {}
 
   SurfaceMesh mesh_;
 };
 
-bool sameSize(const Bnd_Box& a, const Bnd_Box& b) {
-  if (a.IsVoid() || b.IsVoid()) return a.IsVoid() == b.IsVoid();
-  const double tolerance = 1e-3 * std::sqrt(b.SquareExtent());
-  return a.CornerMin().Distance(b.CornerMin()) < tolerance && a.CornerMax().Distance(b.CornerMax()) < tolerance;
+bool sameSize(const Bnd_Box& first, const Bnd_Box& second) {
+  if (first.IsVoid() || second.IsVoid()) return first.IsVoid() == second.IsVoid();
+  const double tolerance = 1e-3 * std::sqrt(second.SquareExtent());
+  return first.CornerMin().Distance(second.CornerMin()) < tolerance && first.CornerMax().Distance(second.CornerMax()) < tolerance;
 }
 
 }  // namespace
@@ -147,7 +147,7 @@ struct PartViewer::Impl {
   }
 };
 
-PartViewer::PartViewer() : d(std::make_unique<Impl>()) {
+PartViewer::PartViewer() : impl_(std::make_unique<Impl>()) {
   occ::handle<OpenGl_Context> current = new OpenGl_Context();
   if (!current->Init()) throw std::runtime_error("OCCT cannot use this OpenGL context");
 
@@ -158,39 +158,39 @@ PartViewer::PartViewer() : d(std::make_unique<Impl>()) {
   driver->ChangeOptions().sRGBDisable = true;              // the framebuffer takes sRGB values as they are
   if (!driver->InitContext()) throw std::runtime_error("OCCT cannot start its OpenGL driver");
 
-  d->viewer = new V3d_Viewer(driver);
+  impl_->viewer = new V3d_Viewer(driver);
   // The lamp moves with the camera but shines from the upper left, so that the sides of a box differ in brightness.
   occ::handle<Graphic3d_CLight> lamp = new Graphic3d_CLight(Graphic3d_TypeOfLightSource_Directional);
   lamp->SetHeadlight(true);
   lamp->SetDirection(0.45, -0.75, -1.0);
   occ::handle<Graphic3d_CLight> ambient = new Graphic3d_CLight(Graphic3d_TypeOfLightSource_Ambient);
   for (const auto& light : {lamp, ambient}) {
-    d->viewer->AddLight(light);
-    d->viewer->SetLightOn(light);
+    impl_->viewer->AddLight(light);
+    impl_->viewer->SetLightOn(light);
   }
-  d->context = new AIS_InteractiveContext(d->viewer);
-  d->context->SetDisplayMode(AIS_Shaded, false);
+  impl_->context = new AIS_InteractiveContext(impl_->viewer);
+  impl_->context->SetDisplayMode(AIS_Shaded, false);
 
-  d->window = new Aspect_NeutralWindow();
-  d->window->SetVirtual(true);
-  d->window->SetNativeHandle(reinterpret_cast<Aspect_Drawable>(WindowFromDC(wglGetCurrentDC())));
-  d->window->SetSize(64, 64);
-  d->view = d->viewer->CreateView();
-  d->view->SetImmediateUpdate(false);
-  d->view->ChangeRenderingParams().NbMsaaSamples = 4;
-  d->view->SetWindow(d->window, current->RenderingContext());
+  impl_->window = new Aspect_NeutralWindow();
+  impl_->window->SetVirtual(true);
+  impl_->window->SetNativeHandle(reinterpret_cast<Aspect_Drawable>(WindowFromDC(wglGetCurrentDC())));
+  impl_->window->SetSize(64, 64);
+  impl_->view = impl_->viewer->CreateView();
+  impl_->view->SetImmediateUpdate(false);
+  impl_->view->ChangeRenderingParams().NbMsaaSamples = 4;
+  impl_->view->SetWindow(impl_->window, current->RenderingContext());
   // The view has made its own object for the same context; the framebuffer must be set there.
-  d->gl = occ::down_cast<OpenGl_View>(d->view->View())->GlWindow()->GetGlContext();
-  d->view->SetProj(kCorner);
+  impl_->gl = occ::down_cast<OpenGl_View>(impl_->view->View())->GlWindow()->GetGlContext();
+  impl_->view->SetProj(kCorner);
 }
 
 PartViewer::~PartViewer() {
-  if (!d->object.IsNull()) d->context->Remove(d->object, false);
-  d->object.Nullify();
-  d->context.Nullify();
-  d->view->Remove();
-  d->view.Nullify();
-  d->viewer.Nullify();
+  if (!impl_->object.IsNull()) impl_->context->Remove(impl_->object, false);
+  impl_->object.Nullify();
+  impl_->context.Nullify();
+  impl_->view->Remove();
+  impl_->view.Nullify();
+  impl_->viewer.Nullify();
 }
 
 std::string PartViewer::show(const std::string& path) {
@@ -198,80 +198,80 @@ std::string PartViewer::show(const std::string& path) {
   Bnd_Box size;
   std::string error;
   try {
-    if (!path.empty()) next = d->load(path, size);
-  } catch (const Standard_Failure& e) {
-    error = std::string("OCCT: ") + e.what();
+    if (!path.empty()) next = impl_->load(path, size);
+  } catch (const Standard_Failure& exception) {
+    error = std::string("OCCT: ") + exception.what();
     next.Nullify();
-  } catch (const std::exception& e) {
-    error = e.what();
+  } catch (const std::exception& exception) {
+    error = exception.what();
     next.Nullify();
   }
-  if (!d->object.IsNull()) d->context->Remove(d->object, false);
-  d->object = next;
+  if (!impl_->object.IsNull()) impl_->context->Remove(impl_->object, false);
+  impl_->object = next;
   if (!next.IsNull()) {
-    d->applyEdges();
-    d->context->Display(next, AIS_Shaded, -1, false);
-    if (!sameSize(d->box, size)) d->fitNext = true;
-    d->box = size;
+    impl_->applyEdges();
+    impl_->context->Display(next, AIS_Shaded, -1, false);
+    if (!sameSize(impl_->box, size)) impl_->fitNext = true;
+    impl_->box = size;
   }
-  d->view->Invalidate();
+  impl_->view->Invalidate();
   return error;
 }
 
 void PartViewer::setColors(Color background, Color edges) {
-  d->view->SetBackgroundColor(toOcct(background));
-  d->view->TriedronDisplay(Aspect_TOTP_RIGHT_LOWER, toOcct(edges), 0.08, V3d_ZBUFFER);
-  d->edges = edges;
-  if (!d->object.IsNull()) {
-    d->applyEdges();
-    d->context->Redisplay(d->object, false);
+  impl_->view->SetBackgroundColor(toOcct(background));
+  impl_->view->TriedronDisplay(Aspect_TOTP_RIGHT_LOWER, toOcct(edges), 0.08, V3d_ZBUFFER);
+  impl_->edges = edges;
+  if (!impl_->object.IsNull()) {
+    impl_->applyEdges();
+    impl_->context->Redisplay(impl_->object, false);
   }
-  d->view->Invalidate();
+  impl_->view->Invalidate();
 }
 
 void PartViewer::render(int width, int height) {
   if (width < 2 || height < 2) return;
   glDisable(GL_SCISSOR_TEST);
   glViewport(0, 0, width, height);                // InitWrapper takes the size from here
-  occ::handle<OpenGl_FrameBuffer> target = d->gl->DefaultFrameBuffer();
+  occ::handle<OpenGl_FrameBuffer> target = impl_->gl->DefaultFrameBuffer();
   if (target.IsNull()) {
     target = new OpenGl_FrameBuffer();
-    d->gl->SetDefaultFrameBuffer(target);
+    impl_->gl->SetDefaultFrameBuffer(target);
   }
-  if (!target->InitWrapper(d->gl)) throw std::runtime_error("OCCT cannot draw into this framebuffer");
+  if (!target->InitWrapper(impl_->gl)) throw std::runtime_error("OCCT cannot draw into this framebuffer");
 
-  int w = 0, h = 0;
-  d->window->Size(w, h);
-  if (w != width || h != height) {
-    d->window->SetSize(width, height);
-    d->view->MustBeResized();
+  int windowWidth = 0, windowHeight = 0;
+  impl_->window->Size(windowWidth, windowHeight);
+  if (windowWidth != width || windowHeight != height) {
+    impl_->window->SetSize(width, height);
+    impl_->view->MustBeResized();
   }
-  if (d->fitNext) {
-    d->fitNext = false;
+  if (impl_->fitNext) {
+    impl_->fitNext = false;
     fit();
   }
-  d->view->Invalidate();
-  d->view->Redraw();
+  impl_->view->Invalidate();
+  impl_->view->Redraw();
 }
 
-void PartViewer::startRotation(int x, int y) { d->view->StartRotation(x, y); }
-void PartViewer::rotate(int x, int y) { d->view->Rotation(x, y); }
-void PartViewer::pan(int dx, int dy) { d->view->Pan(dx, -dy); }
+void PartViewer::startRotation(int x, int y) { impl_->view->StartRotation(x, y); }
+void PartViewer::rotate(int x, int y) { impl_->view->Rotation(x, y); }
+void PartViewer::pan(int dx, int dy) { impl_->view->Pan(dx, -dy); }
 
 void PartViewer::zoom(int x, int y, double steps) {
   // The distance the mouse would have been dragged; OCCT zooms by 1 % per pixel.
-  d->view->StartZoomAtPoint(x, y);
-  d->view->ZoomAtPoint(0, 0, int(std::lround(15 * steps)), 0);
+  impl_->view->StartZoomAtPoint(x, y);
+  impl_->view->ZoomAtPoint(0, 0, int(std::lround(15 * steps)), 0);
 }
 
 void PartViewer::fit() {
-  if (d->box.IsVoid()) return;
-  d->view->FitAll(d->box, 0.15, false);
-  d->view->ZFitAll();
+  if (impl_->box.IsVoid()) return;
+  impl_->view->FitAll(impl_->box, 0.15, false);
+  impl_->view->ZFitAll();
 }
 
 void PartViewer::lookFromCorner() {
-  d->view->SetProj(kCorner);
+  impl_->view->SetProj(kCorner);
   fit();
 }
 

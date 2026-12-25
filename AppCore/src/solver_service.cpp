@@ -12,9 +12,9 @@ bool isInternal(const std::string& tool) { return tool == "new_model" || tool ==
 Json surfaceNames(const Json& model) {
   Json names = Json::array();
   if (!model.is_object()) return names;
-  for (const Json& s : model.value("surfaces", Json::array())) {
-    names.push_back(s.value("name", std::string()));
-    for (const Json& alias : s.value("aliases", Json::array())) names.push_back(alias);
+  for (const Json& surface : model.value("surfaces", Json::array())) {
+    names.push_back(surface.value("name", std::string()));
+    for (const Json& alias : surface.value("aliases", Json::array())) names.push_back(alias);
   }
   return names;
 }
@@ -22,8 +22,8 @@ Json surfaceNames(const Json& model) {
 Json solidNames(const Json& model) {
   Json names = Json::array();
   if (!model.is_object()) return names;
-  for (const Json& s : model.value("solids", Json::array()))
-    if (s.is_object()) names.push_back(s.value("name", std::string()));
+  for (const Json& solid : model.value("solids", Json::array()))
+    if (solid.is_object()) names.push_back(solid.value("name", std::string()));
   return names;
 }
 
@@ -53,50 +53,58 @@ void SolverService::stop() {
 }
 
 void SolverService::createModel() {
-  client_.callTool("new_model", Json::object(), [this](const ToolResult& r) {
-    if (!r.ok) return setState(State::Failed, r.text);
-    modelId_ = r.data.value("model_id", std::string());
+  client_.callTool("new_model", Json::object(), [this](const ToolResult& result) {
+    if (!result.ok) return setState(State::Failed, result.text);
+    modelId_ = result.data.value("model_id", std::string());
     setState(State::Ready, {});
     refreshModel({});
   });
 }
 
 void SolverService::run(const std::string& tool, Json arguments, Origin origin, McpClient::ToolCallback done) {
-  const auto finish = [this, tool, origin, arguments, done = std::move(done)](const ToolResult& r) {
-    activities_.push_back({origin, tool, arguments, r});
-    if (onActivity) onActivity(activities_.back());
-    if (done) done(r);
-  };
-  if (state_ != State::Ready) return finish({false, nullptr, "the solver is not connected"});
-  if (isInternal(tool) || !arguments.is_object())
-    return finish({false, nullptr, isInternal(tool) ? "unknown tool: " + tool : "the arguments must be a JSON object"});
+  const Activity call{origin, tool, arguments, {}};         // what was asked, without the model_id
 
-  bool readOnly = false;
-  for (const ToolDefinition& t : client_.tools())
-    if (t.name == tool) readOnly = t.readOnly;
+  // 1. Refuse what cannot be sent.
+  std::string problem;
+  if (state_ != State::Ready) problem = "the solver is not connected";
+  else if (isInternal(tool)) problem = "unknown tool: " + tool;
+  else if (!arguments.is_object()) problem = "the arguments must be a JSON object";
+  if (!problem.empty()) return finish(call, {false, nullptr, problem}, done);
+
+  // 2. Send it. This returns at once; the lambda runs later, when the solver has answered.
   arguments["model_id"] = modelId_;
   changeRunning(+1);
-  client_.callTool(tool, arguments, [this, finish, tool, readOnly](const ToolResult& r) {
-    if (r.ok && tool == "describe_model") {
-      model_ = r.data;
-      if (onModelChanged) onModelChanged();
-    }
-    if (readOnly || state_ != State::Ready) {
+  client_.callTool(tool, arguments, [this, call, done](const ToolResult& result) {
+    const auto end = [this, call, done, result] {
       changeRunning(-1);
-      return finish(r);
-    }
-    refreshModel([this, finish, r] {        // also after an error: a failed tool may have changed something
+      finish(call, result, done);
+    };
+    // 3. Bring the model up to date first, also after an error: a failed tool may have changed something.
+    if (state_ != State::Ready || isReadOnly(call.tool)) return end();
+    refreshModel([this, end] {
       refreshGeometry();
-      changeRunning(-1);
-      finish(r);
+      end();
     });
   });
 }
 
+void SolverService::finish(Activity call, const ToolResult& result, const McpClient::ToolCallback& done) {
+  call.result = result;
+  activities_.push_back(std::move(call));
+  if (onActivity) onActivity(activities_.back());
+  if (done) done(result);
+}
+
+bool SolverService::isReadOnly(const std::string& tool) const {
+  for (const ToolDefinition& definition : client_.tools())
+    if (definition.name == tool) return definition.readOnly;
+  return false;
+}
+
 void SolverService::refreshModel(std::function<void()> done) {
-  client_.callTool("describe_model", {{"model_id", modelId_}}, [this, done = std::move(done)](const ToolResult& r) {
-    model_ = r.ok ? r.data : Json(nullptr);
-    modelMessage_ = r.ok ? std::string() : r.text;
+  client_.callTool("describe_model", {{"model_id", modelId_}}, [this, done = std::move(done)](const ToolResult& result) {
+    model_ = result.ok ? result.data : Json(nullptr);
+    modelMessage_ = result.ok ? std::string() : result.text;
     if (onModelChanged) onModelChanged();
     if (done) done();
   });
@@ -105,7 +113,7 @@ void SolverService::refreshModel(std::function<void()> done) {
 void SolverService::refreshGeometry() {
   if (state_ != State::Ready) return;
   bool supported = false;
-  for (const ToolDefinition& t : client_.tools()) supported = supported || t.name == "export_geometry";
+  for (const ToolDefinition& definition : client_.tools()) supported = supported || definition.name == "export_geometry";
   if (!supported) return;
   if (geometryAsked_) {                     // one at a time: a chat can change the model many times in a row
     geometryStale_ = true;
@@ -114,15 +122,15 @@ void SolverService::refreshGeometry() {
   geometryAsked_ = true;
   geometryStale_ = false;
   Json arguments = {{"model_id", modelId_}, {"known_revision", geometryRevision_}};
-  client_.callTool("export_geometry", std::move(arguments), [this, connection = connection_](const ToolResult& r) {
+  client_.callTool("export_geometry", std::move(arguments), [this, connection = connection_](const ToolResult& result) {
     if (connection != connection_) return;
     geometryAsked_ = false;
-    if (!r.ok) {
+    if (!result.ok) {
       geometryRevision_ = -1;
-      setGeometry({}, r.text);
-    } else if (r.data.contains("path")) {
-      geometryRevision_ = r.data.value("revision", -1LL);
-      setGeometry(r.data["path"].is_string() ? r.data["path"].get<std::string>() : std::string(), {});
+      setGeometry({}, result.text);
+    } else if (result.data.contains("path")) {
+      geometryRevision_ = result.data.value("revision", -1LL);
+      setGeometry(result.data["path"].is_string() ? result.data["path"].get<std::string>() : std::string(), {});
     }
     if (geometryStale_) refreshGeometry();
   });
@@ -141,21 +149,21 @@ void SolverService::changeRunning(int by) {
   if (before != busy() && onBusyChanged) onBusyChanged();
 }
 
-void SolverService::setState(State s, std::string message) {
-  state_ = s;
+void SolverService::setState(State state, std::string message) {
+  state_ = state;
   message_ = std::move(message);
   if (onStateChanged) onStateChanged();
 }
 
-ToolDefinition SolverService::adapt(ToolDefinition t) const {
-  Json& schema = t.inputSchema;
+ToolDefinition SolverService::adapt(ToolDefinition definition) const {
+  Json& schema = definition.inputSchema;
   if (schema.contains("required")) {
     Json required = Json::array();
-    for (const Json& r : schema["required"])
-      if (r != "model_id") required.push_back(r);
+    for (const Json& argument : schema["required"])
+      if (argument != "model_id") required.push_back(argument);
     schema["required"] = std::move(required);
   }
-  if (!schema.contains("properties")) return t;
+  if (!schema.contains("properties")) return definition;
   Json& properties = schema["properties"];
   properties.erase("model_id");
   const auto limit = [&](const char* argument, const Json& names) {
@@ -165,30 +173,30 @@ ToolDefinition SolverService::adapt(ToolDefinition t) const {
   limit("surface", surfaces);
   limit("from_surface", surfaces);
   limit("solid", solidNames(model_));
-  return t;
+  return definition;
 }
 
 std::string SolverService::surfaceGuide() const {
   std::string guide;
   if (!model_.is_object()) return guide;
-  for (const Json& s : model_.value("surfaces", Json::array())) {
-    guide += (guide.empty() ? "" : "; ") + s.value("name", std::string());
-    for (const Json& alias : s.value("aliases", Json::array())) guide += " (also " + alias.get<std::string>() + ")";
-    if (s.contains("center")) guide += ": center " + s["center"].dump();
+  for (const Json& surface : model_.value("surfaces", Json::array())) {
+    guide += (guide.empty() ? "" : "; ") + surface.value("name", std::string());
+    for (const Json& alias : surface.value("aliases", Json::array())) guide += " (also " + alias.get<std::string>() + ")";
+    if (surface.contains("center")) guide += ": center " + surface["center"].dump();
   }
   return guide;
 }
 
 std::vector<ToolDefinition> SolverService::tools() const {
   std::vector<ToolDefinition> out;
-  for (const ToolDefinition& t : client_.tools())
-    if (!isInternal(t.name)) out.push_back(adapt(t));
+  for (const ToolDefinition& definition : client_.tools())
+    if (!isInternal(definition.name)) out.push_back(adapt(definition));
   return out;
 }
 
 ToolDefinition SolverService::tool(const std::string& name) const {
-  for (const ToolDefinition& t : client_.tools())
-    if (t.name == name && !isInternal(name)) return adapt(t);
+  for (const ToolDefinition& definition : client_.tools())
+    if (definition.name == name && !isInternal(name)) return adapt(definition);
   return {};
 }
 

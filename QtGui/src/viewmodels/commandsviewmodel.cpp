@@ -5,7 +5,7 @@
 using namespace workbench;
 
 namespace {
-QString q(const std::string &s) { return QString::fromStdString(s); }
+QString q(const std::string &text) { return QString::fromStdString(text); }
 const Menu &menuAt(int index) { return workbench::menus()[std::size_t(index)]; }
 
 QString kindName(FieldKind kind)
@@ -21,7 +21,7 @@ QString kindName(FieldKind kind)
 CommandsViewModel::CommandsViewModel(SolverService &solver, QObject *parent) : QObject(parent), m_solver(solver)
 {
     m_solver.onBusyChanged = [this] { emit busyChanged(); };
-    m_solver.onActivity = [this](const Activity &a) { addActivity(a); };
+    m_solver.onActivity = [this](const Activity &activity) { addActivity(activity); };
     m_solver.onModelChanged = [this] {
         updateFields();                     // the surface names may be different now
         emit modelChanged();
@@ -31,19 +31,19 @@ CommandsViewModel::CommandsViewModel(SolverService &solver, QObject *parent) : Q
 QVariantList CommandsViewModel::menus() const
 {
     QVariantList list;
-    for (const Menu &m : workbench::menus())
-        list << q(m.label);
+    for (const Menu &menu : workbench::menus())
+        list << q(menu.label);
     return list;
 }
 
 QVariantList CommandsViewModel::groups() const
 {
     QVariantList list;
-    for (const CommandGroup &g : menuAt(m_menu).groups) {
+    for (const CommandGroup &group : menuAt(m_menu).groups) {
         QVariantList commands;
-        for (const Command &c : g.commands)
-            commands << QVariantMap{{"label", q(c.label)}, {"planned", c.kind == CommandKind::Planned}};
-        list << QVariantMap{{"label", q(g.label)}, {"commands", commands}};
+        for (const Command &command : group.commands)
+            commands << QVariantMap{{"label", q(command.label)}, {"planned", command.kind == CommandKind::Planned}};
+        list << QVariantMap{{"label", q(group.label)}, {"commands", commands}};
     }
     return list;
 }
@@ -99,13 +99,13 @@ void CommandsViewModel::updateFields()
     if (m_command.kind == CommandKind::Tool && !m_command.target.empty())
         m_fields = formFields(m_solver.tool(m_command.target));
     QVariantList list;
-    for (const FormField &f : m_fields) {
+    for (const FormField &field : m_fields) {
         QStringList choices;
-        for (const std::string &c : f.choices)
-            choices << q(c);
-        list << QVariantMap{{"name", q(f.name)}, {"label", q(f.label)}, {"description", q(f.description)},
-                            {"kind", kindName(f.kind)}, {"required", f.required}, {"defaultText", q(f.defaultText)},
-                            {"choices", choices}, {"picksFile", m_command.picksFile && f.name == "path"}};
+        for (const std::string &choice : field.choices)
+            choices << q(choice);
+        list << QVariantMap{{"name", q(field.name)}, {"label", q(field.label)}, {"description", q(field.description)},
+                            {"kind", kindName(field.kind)}, {"required", field.required}, {"defaultText", q(field.defaultText)},
+                            {"choices", choices}, {"picksFile", m_command.picksFile && field.name == "path"}};
     }
     if (list == m_fieldList)
         return;                             // do not rebuild the form under the user's cursor
@@ -118,9 +118,9 @@ QString CommandsViewModel::value(const QString &field) const
     const QVariantMap typed = m_values.value(q(m_command.target));
     if (typed.contains(field))
         return typed.value(field).toString();
-    for (const FormField &f : m_fields)
-        if (q(f.name) == field)
-            return q(f.defaultText);
+    for (const FormField &formField : m_fields)
+        if (q(formField.name) == field)
+            return q(formField.defaultText);
     return {};
 }
 
@@ -136,8 +136,8 @@ void CommandsViewModel::run()
     if (m_command.kind != CommandKind::Tool || m_command.target.empty())
         return;
     std::map<std::string, std::string> text;
-    for (const FormField &f : m_fields)
-        text[f.name] = value(q(f.name)).toStdString();
+    for (const FormField &field : m_fields)
+        text[field.name] = value(q(field.name)).toStdString();
     const FormResult form = readForm(m_fields, text);
     m_errors.clear();
     for (const auto &[field, error] : form.errors)
@@ -154,17 +154,17 @@ void CommandsViewModel::solverChanged()
     emit modelChanged();
 }
 
-void CommandsViewModel::addActivity(const Activity &a)
+void CommandsViewModel::addActivity(const Activity &activity)
 {
     QVariantList rows;
-    if (a.result.ok) {
-        for (const ResultRow &row : resultRows(a.result.data))
+    if (activity.result.ok) {
+        for (const ResultRow &row : resultRows(activity.result.data))
             rows << QVariantMap{{"label", q(row.label)}, {"value", q(row.value)}};
     } else {
-        rows << QVariantMap{{"label", tr("Error")}, {"value", q(a.result.text)}};
+        rows << QVariantMap{{"label", tr("Error")}, {"value", q(activity.result.text)}};
     }
-    m_activities.prepend(QVariantMap{{"title", q(readableName(a.tool))}, {"arguments", q(a.arguments.dump())},
-                                     {"byAssistant", a.origin == Origin::Assistant}, {"ok", a.result.ok},
+    m_activities.prepend(QVariantMap{{"title", q(readableName(activity.tool))}, {"arguments", q(activity.arguments.dump())},
+                                     {"byAssistant", activity.origin == Origin::Assistant}, {"ok", activity.result.ok},
                                      {"time", QTime::currentTime().toString("HH:mm:ss")}, {"rows", rows}});
     m_shown = 0;
     emit activitiesChanged();
@@ -188,8 +188,8 @@ QString CommandsViewModel::modelSummary() const
 {
     if (m_solver.state() != SolverService::State::Ready)
         return {};
-    const Json &m = m_solver.model();
-    if (!m.is_object())
+    const Json &model = m_solver.model();
+    if (!model.is_object())
         return tr("No mesh yet");
-    return q(m.value("mesh", std::string())) + tr(" elements, %1 nodes").arg(m.value("nodes", 0LL));
+    return q(model.value("mesh", std::string())) + tr(" elements, %1 nodes").arg(model.value("nodes", 0LL));
 }

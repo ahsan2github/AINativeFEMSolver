@@ -20,14 +20,14 @@ public:
         auto *view = static_cast<PartViewItem *>(item);
         m_item = view;
         if (view->m_colorsAreNew) {
-            const QColor b = view->m_background, e = view->m_edges;
-            m_tasks << [b, e](PartViewer &v) {
-                v.setColors({b.redF(), b.greenF(), b.blueF()}, {e.redF(), e.greenF(), e.blueF()});
+            const QColor background = view->m_background, edges = view->m_edges;
+            m_tasks << [background, edges](PartViewer &viewer) {
+                viewer.setColors({background.redF(), background.greenF(), background.blueF()}, {edges.redF(), edges.greenF(), edges.blueF()});
             };
             view->m_colorsAreNew = false;
         }
         if (view->m_fileIsNew) {
-            m_tasks << [this, file = view->m_file.toStdString()](PartViewer &v) { report(QString::fromStdString(v.show(file))); };
+            m_tasks << [this, file = view->m_file.toStdString()](PartViewer &viewer) { report(QString::fromStdString(viewer.show(file))); };
             view->m_fileIsNew = false;
         }
         m_tasks << std::exchange(view->m_tasks, {});
@@ -49,9 +49,9 @@ public:
                 task(*m_viewer);
             framebufferObject()->bind();                            // loading a part may have changed it
             m_viewer->render(framebufferObject()->width(), framebufferObject()->height());
-        } catch (const std::exception &e) {
+        } catch (const std::exception &error) {
             m_broken = true;
-            report(QString::fromUtf8(e.what()));
+            report(QString::fromUtf8(error.what()));
         }
         QQuickOpenGLUtils::resetOpenGLState();
     }
@@ -120,8 +120,8 @@ void PartViewItem::setError(const QString &error)
     emit errorChanged();
 }
 
-void PartViewItem::fit() { later([](PartViewer &v) { v.fit(); }); }
-void PartViewItem::lookFromCorner() { later([](PartViewer &v) { v.lookFromCorner(); }); }
+void PartViewItem::fit() { later([](PartViewer &viewer) { viewer.fit(); }); }
+void PartViewItem::lookFromCorner() { later([](PartViewer &viewer) { viewer.lookFromCorner(); }); }
 
 QPoint PartViewItem::pixels(const QPointF &position) const
 {
@@ -132,18 +132,18 @@ void PartViewItem::mousePressEvent(QMouseEvent *event)
 {
     m_last = pixels(event->position());
     if (event->button() == Qt::LeftButton)
-        later([p = m_last](PartViewer &v) { v.startRotation(p.x(), p.y()); });
+        later([start = m_last](PartViewer &viewer) { viewer.startRotation(start.x(), start.y()); });
     event->accept();
 }
 
 void PartViewItem::mouseMoveEvent(QMouseEvent *event)
 {
-    const QPoint p = pixels(event->position()), d = p - m_last;
-    m_last = p;
+    const QPoint position = pixels(event->position()), moved = position - m_last;
+    m_last = position;
     if (event->buttons() & Qt::LeftButton)
-        later([p](PartViewer &v) { v.rotate(p.x(), p.y()); });
+        later([position](PartViewer &viewer) { viewer.rotate(position.x(), position.y()); });
     else
-        later([d](PartViewer &v) { v.pan(d.x(), d.y()); });
+        later([moved](PartViewer &viewer) { viewer.pan(moved.x(), moved.y()); });
     event->accept();
 }
 
@@ -155,7 +155,7 @@ void PartViewItem::mouseDoubleClickEvent(QMouseEvent *event)
 
 void PartViewItem::wheelEvent(QWheelEvent *event)
 {
-    const QPoint p = pixels(event->position());
-    later([p, steps = event->angleDelta().y() / 120.0](PartViewer &v) { v.zoom(p.x(), p.y(), steps); });
+    const QPoint position = pixels(event->position());
+    later([position, steps = event->angleDelta().y() / 120.0](PartViewer &viewer) { viewer.zoom(position.x(), position.y(), steps); });
     event->accept();
 }

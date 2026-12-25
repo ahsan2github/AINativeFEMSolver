@@ -32,19 +32,19 @@ std::vector<Face> Mesh::exteriorFaces() const {
       std::array<Index, 4> key{-1, -1, -1, -1};
       for (int a = 0; a < elem(e).faceCorners(f); ++a) key[a] = elemNodes(e)[fn[a]];
       std::sort(key.begin(), key.end());
-      Shared& s = faces[key];
-      if (s.count == 0) s.first = {e, f};
-      else if (elem(s.first.elem).faceNodes(s.first.local).size() != fn.size())
-        throw std::invalid_argument("Mesh: elements " + std::to_string(s.first.elem) + " (" + elem(s.first.elem).name() +
+      Shared& shared = faces[key];
+      if (shared.count == 0) shared.first = {e, f};
+      else if (elem(shared.first.elem).faceNodes(shared.first.local).size() != fn.size())
+        throw std::invalid_argument("Mesh: elements " + std::to_string(shared.first.elem) + " (" + elem(shared.first.elem).name() +
                                     ") and " + std::to_string(e) + " (" + elem(e).name() +
                                     ") share a face with different numbers of nodes; do not mix linear and quadratic elements");
-      if (++s.count > 2)
+      if (++shared.count > 2)
         throw std::invalid_argument("Mesh: a face of element " + std::to_string(e) + " is shared by more than two elements");
     }
   std::vector<Face> out;
-  for (const auto& [key, s] : faces)
-    if (s.count == 1) {
-      out.push_back(s.first);
+  for (const auto& [key, shared] : faces)
+    if (shared.count == 1) {
+      out.push_back(shared.first);
       if (key[0] < 0) continue;   // triangle
       for (int skip = 0; skip < 4; ++skip) {   // a quadrilateral against triangles on the same nodes
         std::array<Index, 4> tri{-1, -1, -1, -1};
@@ -52,14 +52,14 @@ std::vector<Face> Mesh::exteriorFaces() const {
           if (i != skip) tri[k++] = key[i];
         const auto it = faces.find(tri);
         if (it == faces.end() || it->second.count != 1) continue;
-        const Index e = s.first.elem, t = it->second.first.elem;
-        throw std::invalid_argument("Mesh: a quadrilateral face of element " + std::to_string(e) + " (" + elem(e).name() +
-                                    ") meets a triangular face of element " + std::to_string(t) + " (" + elem(t).name() +
+        const Index quad = shared.first.elem, other = it->second.first.elem;
+        throw std::invalid_argument("Mesh: a quadrilateral face of element " + std::to_string(quad) + " (" + elem(quad).name() +
+                                    ") meets a triangular face of element " + std::to_string(other) + " (" + elem(other).name() +
                                     "); put pyramids between them");
       }
     }
-  std::sort(out.begin(), out.end(), [](const Face& a, const Face& b) {
-    return a.elem != b.elem ? a.elem < b.elem : a.local < b.local;
+  std::sort(out.begin(), out.end(), [](const Face& left, const Face& right) {
+    return left.elem != right.elem ? left.elem < right.elem : left.local < right.local;
   });
   return out;
 }
@@ -67,8 +67,8 @@ std::vector<Face> Mesh::exteriorFaces() const {
 void Mesh::elementCoords(Index e, ElemCoords& Xe) const {
   const int n = nen(e);
   Xe.resize(n, 3);
-  const Index* c = elemNodes(e);
-  for (int a = 0; a < n; ++a) Xe.row(a) = nodes[c[a]].transpose();
+  const Index* nodeIds = elemNodes(e);
+  for (int a = 0; a < n; ++a) Xe.row(a) = nodes[nodeIds[a]].transpose();
 }
 
 void Mesh::addFaceSet(const std::string& name, std::vector<Face> faces, const std::string& description) {
@@ -82,8 +82,8 @@ void Mesh::addAlias(const std::string& alias, const std::string& target) {
 }
 
 std::string Mesh::resolve(const std::string& name) const {
-  auto a = aliases_.find(name);
-  return a == aliases_.end() ? name : a->second;
+  auto found = aliases_.find(name);
+  return found == aliases_.end() ? name : found->second;
 }
 
 bool Mesh::hasFaceSet(const std::string& name) const { return faceSets_.count(resolve(name)) > 0; }
@@ -91,39 +91,39 @@ bool Mesh::hasFaceSet(const std::string& name) const { return faceSets_.count(re
 const std::vector<Face>& Mesh::faceSet(const std::string& name) const {
   auto it = faceSets_.find(resolve(name));
   if (it != faceSets_.end()) return it->second;
-  std::ostringstream s;
-  s << "Unknown surface '" << name << "'. Available:";
-  for (const auto& [n, f] : faceSets_) {
-    s << ' ' << n;
-    const auto al = aliasesOf(n);
+  std::ostringstream text;
+  text << "Unknown surface '" << name << "'. Available:";
+  for (const auto& [surface, info] : faceSets_) {
+    text << ' ' << surface;
+    const auto al = aliasesOf(surface);
     if (!al.empty()) {
-      s << " (";
-      for (size_t i = 0; i < al.size(); ++i) s << (i ? ", " : "") << al[i];
-      s << ')';
+      text << " (";
+      for (size_t i = 0; i < al.size(); ++i) text << (i ? ", " : "") << al[i];
+      text << ')';
     }
-    s << ';';
+    text << ';';
   }
-  throw std::invalid_argument(s.str());
+  throw std::invalid_argument(text.str());
 }
 
 std::vector<std::string> Mesh::faceSetNames() const {
   std::vector<std::string> out;
-  for (const auto& [n, f] : faceSets_) out.push_back(n);
+  for (const auto& [surface, info] : faceSets_) out.push_back(surface);
   return out;
 }
 
 std::vector<std::string> Mesh::aliasesOf(const std::string& name) const {
   std::vector<std::string> out;
-  for (const auto& [a, t] : aliases_)
-    if (t == name) out.push_back(a);
+  for (const auto& [alias, target] : aliases_)
+    if (target == name) out.push_back(alias);
   return out;
 }
 
 std::vector<Index> Mesh::faceSetNodes(const std::string& name) const {
   std::vector<Index> out;
-  for (const Face& f : faceSet(name)) {
-    const Index* c = elemNodes(f.elem);
-    for (int a : elem(f.elem).faceNodes(f.local)) out.push_back(c[a]);
+  for (const Face& face : faceSet(name)) {
+    const Index* nodes = elemNodes(face.elem);
+    for (int a : elem(face.elem).faceNodes(face.local)) out.push_back(nodes[a]);
   }
   std::sort(out.begin(), out.end());
   out.erase(std::unique(out.begin(), out.end()), out.end());
@@ -132,37 +132,37 @@ std::vector<Index> Mesh::faceSetNodes(const std::string& name) const {
 
 namespace {
 // dx/ds x dx/dt at face point st.
-Vec3 faceCross(const Mesh& m, const Face& f, const Vec2& st) {
+Vec3 faceCross(const Mesh& mesh, const Face& face, const Vec2& st) {
   ElemVec N;
   FaceGrad dN;
-  m.elem(f.elem).faceShape(f.local, st, N, dN);
-  const auto& fn = m.elem(f.elem).faceNodes(f.local);
-  const Index* c = m.elemNodes(f.elem);
+  mesh.elem(face.elem).faceShape(face.local, st, N, dN);
+  const auto& fn = mesh.elem(face.elem).faceNodes(face.local);
+  const Index* nodes = mesh.elemNodes(face.elem);
   Vec3 ds = Vec3::Zero(), dt = Vec3::Zero();
   for (size_t a = 0; a < fn.size(); ++a) {
-    ds += dN(a, 0) * m.nodes[c[fn[a]]];
-    dt += dN(a, 1) * m.nodes[c[fn[a]]];
+    ds += dN(a, 0) * mesh.nodes[nodes[fn[a]]];
+    dt += dN(a, 1) * mesh.nodes[nodes[fn[a]]];
   }
   return ds.cross(dt);
 }
 }  // namespace
 
-Real Mesh::faceArea(const Face& f) const {
-  const QuadRule& r = elem(f.elem).faceRule(f.local);
+Real Mesh::faceArea(const Face& face) const {
+  const QuadRule& rule = elem(face.elem).faceRule(face.local);
   Real A = 0;
-  for (int g = 0; g < r.size(); ++g) A += faceCross(*this, f, r.points[g].head<2>()).norm() * r.weights[g];
+  for (int g = 0; g < rule.size(); ++g) A += faceCross(*this, face, rule.points[g].head<2>()).norm() * rule.weights[g];
   return A;
 }
 
-Vec3 Mesh::faceCenter(const Face& f) const {
+Vec3 Mesh::faceCenter(const Face& face) const {
   Vec3 c = Vec3::Zero();
-  const auto& fn = elem(f.elem).faceNodes(f.local);
-  for (int a : fn) c += nodes[elemNodes(f.elem)[a]];
+  const auto& fn = elem(face.elem).faceNodes(face.local);
+  for (int a : fn) c += nodes[elemNodes(face.elem)[a]];
   return c / static_cast<Real>(fn.size());
 }
 
-Vec3 Mesh::faceNormal(const Face& f) const { 
-  return faceCross(*this, f, elem(f.elem).faceCenter(f.local)).normalized();
+Vec3 Mesh::faceNormal(const Face& face) const { 
+  return faceCross(*this, face, elem(face.elem).faceCenter(face.local)).normalized();
  }
 
 FaceSetInfo Mesh::faceSetInfo(const std::string& name) const {
@@ -171,11 +171,11 @@ FaceSetInfo Mesh::faceSetInfo(const std::string& name) const {
   const auto& faces = faceSet(name);
   info.description = descriptions_.at(info.name);
   info.numFaces = static_cast<Index>(faces.size());
-  for (const Face& f : faces) {
-    const Real A = faceArea(f);
+  for (const Face& face : faces) {
+    const Real A = faceArea(face);
     info.area += A;
-    info.centroid += A * faceCenter(f);
-    info.meanNormal += A * faceNormal(f);
+    info.centroid += A * faceCenter(face);
+    info.meanNormal += A * faceNormal(face);
   }
   if (info.area > 0) {
     info.centroid /= info.area;

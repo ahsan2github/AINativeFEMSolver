@@ -73,7 +73,7 @@ class PartTools:
             raise ValueError(f"'{name}' is a built-in surface name; choose another name")
         (self.part.add if kind == "add" else self.part.subtract)(name, shape)
         self._session.discard_mesh(_NEEDS_MESH)
-        return {"solids": self.part.solids(), "cuts": [c.name for c in self.part.cuts()]}
+        return {"solids": self.part.solids(), "cuts": [cut.name for cut in self.part.cuts()]}
 
     def write_geometry(self, stem: Path) -> Path | None:
         """For display, not a tool: the part as BREP, or the outer surface of a voxel grid or loaded mesh as OBJ.
@@ -98,14 +98,14 @@ class PartTools:
             raise ValueError("there is no part to mesh; call create_part first (a voxel grid needs no mesh)")
         if not self.part.solids():
             raise ValueError("the part is empty; add a solid first")
-        if len({v is None for v in (fine_size, fine_min, fine_max)}) != 1:
+        if len({value is None for value in (fine_size, fine_min, fine_max)}) != 1:
             raise ValueError("fine_size, fine_min and fine_max go together; give all three or none")
         if fine_size is not None and fine_size >= element_size:
             raise ValueError("fine_size must be smaller than element_size")
         data = self.mesher.generate(self.part, MeshOptions(
             element_size, quadratic, fine_size, Box(fine_min, fine_max) if fine_size is not None else None,
             max_nodes=200_000 if self._pyfem3d.has_pardiso() else 60_000))
-        data.shapes = [self._surface_of(c) for c in self.part.cuts()] + [
+        data.shapes = [self._surface_of(cut) for cut in self.part.cuts()] + [
             self._pyfem3d.ShapeSurface(op.name + "_side", "cylinder_side", op.shape.center, axis="xyz".index(op.shape.axis),
                                        radius=op.shape.radius, length=op.shape.length)
             for op in self.part.operations if op.kind == "add" and isinstance(op.shape, Cylinder)]
@@ -127,9 +127,9 @@ class PartTools:
 
     def _surface_of(self, op):
         """The surface a cut leaves, as geometry, so it does not depend on the mesher."""
-        s, shape = op.shape, self._pyfem3d.ShapeSurface
-        if isinstance(s, Box):
-            return shape(op.name, "box", s.min, s.max)
-        if isinstance(s, Sphere):
-            return shape(op.name, "sphere", s.center, radius=s.radius)
-        return shape(op.name, "cylinder", s.center, axis="xyz".index(s.axis), radius=s.radius, length=s.length or 0.0)
+        geometry, shape = op.shape, self._pyfem3d.ShapeSurface
+        if isinstance(geometry, Box):
+            return shape(op.name, "box", geometry.min, geometry.max)
+        if isinstance(geometry, Sphere):
+            return shape(op.name, "sphere", geometry.center, radius=geometry.radius)
+        return shape(op.name, "cylinder", geometry.center, axis="xyz".index(geometry.axis), radius=geometry.radius, length=geometry.length or 0.0)

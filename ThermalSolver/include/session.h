@@ -280,27 +280,27 @@ class Session {
   };
 
   void requireModel(const std::string& fn) const;
-  Index applyAssignment(const MaterialAssignment& a);    // to imported_; returns the number of elements
+  Index applyAssignment(const MaterialAssignment& assignment);    // to imported_; returns the number of elements
   int solidIndex(const std::string& fn, const std::string& name) const;
   // Distance between nodes near x: what the resolution warnings compare with.
   Real nodeSpacing(const Vec3& x) const;
   void ensureMesh();
   void modelChanged() { results_.clear(); problemValid_ = false; }
   std::string canonicalSurface(const std::string& name);
-  std::vector<Face> selectFaces(const SurfaceSpec& s) const;
+  std::vector<Face> selectFaces(const SurfaceSpec& spec) const;
   SurfaceResult summarize(const std::string& name) const;
   CutResult applyCut(const std::string& fn, const std::string& name, const std::function<bool(const Vec3&)>& inside);
   MaterialResult addMaterial(const std::string& fn, const std::string& name, MaterialRecord record,
                              const std::optional<Point>& lo, const std::optional<Point>& hi,
                              const std::optional<std::string>& solid);
-  SpaceTimeFunction sourceFunction(const SourceSpec& s) const;
-  std::vector<char> sourceMask(const SourceSpec& s) const;
-  Real sourceVolume(const SourceSpec& s) const;
+  SpaceTimeFunction sourceFunction(const SourceSpec& source) const;
+  std::vector<char> sourceMask(const SourceSpec& source) const;
+  Real sourceVolume(const SourceSpec& source) const;
   Real integrateSource(const SpaceTimeFunction& Q, const std::vector<char>& mask, Real t) const;
   void buildProblem();
   void checkSolvable(const std::string& fn, bool transient);
   const Snapshot& snapshotAt(const std::string& fn, std::optional<Real> time) const;
-  std::vector<std::pair<std::string, Real>> heatFlows(const Snapshot& s, const std::vector<Face>* restrictTo) const;
+  std::vector<std::pair<std::string, Real>> heatFlows(const Snapshot& snapshot, const std::vector<Face>* restrictTo) const;
 
   // model specification
   std::unique_ptr<VoxelGrid> grid_;        // the geometry is either a voxel grid ...

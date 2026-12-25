@@ -40,8 +40,8 @@ public:
         QObject::connect(m_process, &QProcess::started, m_process, [this] { joinJob(); });
 
         QStringList arguments;
-        for (const std::string &a : spec.arguments)
-            arguments << QString::fromStdString(a);
+        for (const std::string &argument : spec.arguments)
+            arguments << QString::fromStdString(argument);
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         QStringList path;
         for (const std::string &folder : spec.extraPath)
@@ -171,11 +171,11 @@ std::unique_ptr<IProcess> QtPlatform::createProcess() { return std::make_unique<
 
 std::unique_ptr<IHttpCall> QtPlatform::send(const HttpRequest &request, HttpHandlers handlers)
 {
-    QNetworkRequest r{QUrl(QString::fromStdString(request.url))};
-    r.setTransferTimeout(std::chrono::milliseconds(0));     // a model may think for minutes before the first byte
+    QNetworkRequest networkRequest{QUrl(QString::fromStdString(request.url))};
+    networkRequest.setTransferTimeout(std::chrono::milliseconds(0));     // a model may think for minutes before the first byte
     for (const auto &[name, value] : request.headers)
-        r.setRawHeader(QByteArray::fromStdString(name), QByteArray::fromStdString(value));
-    QNetworkReply *reply = m_network.sendCustomRequest(r, QByteArray::fromStdString(request.method),
+        networkRequest.setRawHeader(QByteArray::fromStdString(name), QByteArray::fromStdString(value));
+    QNetworkReply *reply = m_network.sendCustomRequest(networkRequest, QByteArray::fromStdString(request.method),
                                                        QByteArray::fromStdString(request.body));
     return std::make_unique<QtHttpCall>(reply, std::move(handlers));
 }

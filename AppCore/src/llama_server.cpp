@@ -23,11 +23,11 @@ std::string randomKey() {
   return key;
 }
 
-std::string utf8(const fs::path& p) { return p.generic_u8string(); }
+std::string utf8(const fs::path& path) { return path.generic_u8string(); }
 
-std::string lower(std::string s) {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return s;
+std::string lower(std::string text) {
+  std::transform(text.begin(), text.end(), text.begin(), [](unsigned char letter) { return static_cast<char>(std::tolower(letter)); });
+  return text;
 }
 
 void collectModels(const fs::path& folder, std::vector<ModelFile>& out) {
@@ -47,14 +47,14 @@ void collectModels(const fs::path& folder, std::vector<ModelFile>& out) {
 }
 
 std::vector<int> versionOf(const std::string& name) {
-  std::vector<int> v;
+  std::vector<int> version;
   int value = -1;
-  for (const char c : name.substr(name.rfind('-') + 1)) {
-    if (c >= '0' && c <= '9') value = std::max(value, 0) * 10 + (c - '0');
-    else if (value >= 0) { v.push_back(value); value = -1; }
+  for (const char letter : name.substr(name.rfind('-') + 1)) {
+    if (letter >= '0' && letter <= '9') value = std::max(value, 0) * 10 + (letter - '0');
+    else if (value >= 0) { version.push_back(value); value = -1; }
   }
-  if (value >= 0) v.push_back(value);
-  return v;
+  if (value >= 0) version.push_back(value);
+  return version;
 }
 
 }  // namespace
@@ -135,23 +135,23 @@ void LlamaServer::poll(int triesLeft) {
   });
 }
 
-void LlamaServer::setState(State s, std::string message) {
-  state_ = s;
+void LlamaServer::setState(State state, std::string message) {
+  state_ = state;
   message_ = std::move(message);
   if (onStateChanged) onStateChanged();
 }
 
 std::vector<ModelFile> findModels(const std::string& home, const std::string& extraFolder) {
   std::vector<ModelFile> models;
-  const fs::path h = fs::u8path(home);
-  collectModels(h / ".lmstudio/models", models);
-  collectModels(h / "AppData/Roaming/Jan/data/llamacpp/models", models);
+  const fs::path homeFolder = fs::u8path(home);
+  collectModels(homeFolder / ".lmstudio/models", models);
+  collectModels(homeFolder / "AppData/Roaming/Jan/data/llamacpp/models", models);
   if (!extraFolder.empty()) collectModels(fs::u8path(extraFolder), models);
-  std::sort(models.begin(), models.end(), [](const ModelFile& a, const ModelFile& b) {
-    return std::make_pair(lower(a.name), a.path) < std::make_pair(lower(b.name), b.path);
+  std::sort(models.begin(), models.end(), [](const ModelFile& left, const ModelFile& right) {
+    return std::make_pair(lower(left.name), left.path) < std::make_pair(lower(right.name), right.path);
   });
   models.erase(std::unique(models.begin(), models.end(),
-                           [](const ModelFile& a, const ModelFile& b) { return a.path == b.path; }), models.end());
+                           [](const ModelFile& left, const ModelFile& right) { return left.path == right.path; }), models.end());
   return models;
 }
 
@@ -169,11 +169,11 @@ std::vector<std::string> findLlamaServers(const std::string& home) {
       found.push_back({has("cuda") ? 2 : has("vulkan") ? 1 : 0, versionOf(name), utf8(it->path() / program)});
     }
   }
-  std::sort(found.begin(), found.end(), [](const Candidate& a, const Candidate& b) {
-    return std::tie(a.rank, a.version) > std::tie(b.rank, b.version);
+  std::sort(found.begin(), found.end(), [](const Candidate& left, const Candidate& right) {
+    return std::tie(left.rank, left.version) > std::tie(right.rank, right.version);
   });
   std::vector<std::string> paths;
-  for (Candidate& c : found) paths.push_back(std::move(c.path));
+  for (Candidate& candidate : found) paths.push_back(std::move(candidate.path));
   return paths;
 }
 

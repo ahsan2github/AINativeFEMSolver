@@ -11,9 +11,9 @@
 namespace workbench {
 namespace {
 
-std::string trimmed(const std::string& s) {
-  const auto a = s.find_first_not_of(" \t\r\n");
-  return a == std::string::npos ? std::string() : s.substr(a, s.find_last_not_of(" \t\r\n") - a + 1);
+std::string trimmed(const std::string& text) {
+  const auto start = text.find_first_not_of(" \t\r\n");
+  return start == std::string::npos ? std::string() : text.substr(start, text.find_last_not_of(" \t\r\n") - start + 1);
 }
 
 // Not strtod: that reads "0,5" or "0.5" depending on the computer's language.
@@ -31,120 +31,120 @@ std::optional<T> parse(const std::string& text) {
 }
 
 std::optional<std::vector<double>> parseList(std::string text) {
-  for (char& c : text)
-    if (c == ',' || c == ';' || c == '[' || c == ']') c = ' ';
+  for (char& letter : text)
+    if (letter == ',' || letter == ';' || letter == '[' || letter == ']') letter = ' ';
   std::vector<double> values;
   std::size_t pos = 0;
   while ((pos = text.find_first_not_of(" \t\r\n", pos)) != std::string::npos) {
     const std::size_t end = std::min(text.find_first_of(" \t\r\n", pos), text.size());
-    const auto v = parse<double>(text.substr(pos, end - pos));
-    if (!v) return std::nullopt;
-    values.push_back(*v);
+    const auto value = parse<double>(text.substr(pos, end - pos));
+    if (!value) return std::nullopt;
+    values.push_back(*value);
     pos = end;
   }
   return values;
 }
 
-std::string scalarText(const Json& v) {
-  if (v.is_string()) return v.get<std::string>();
-  if (v.is_boolean()) return v.get<bool>() ? "yes" : "no";
-  if (v.is_null()) return "-";
-  if (v.is_number_float()) {
+std::string scalarText(const Json& value) {
+  if (value.is_string()) return value.get<std::string>();
+  if (value.is_boolean()) return value.get<bool>() ? "yes" : "no";
+  if (value.is_null()) return "-";
+  if (value.is_number_float()) {
     char buffer[32];
-    std::snprintf(buffer, sizeof buffer, "%.6g", v.get<double>());
+    std::snprintf(buffer, sizeof buffer, "%.6g", value.get<double>());
     return buffer;
   }
-  return v.dump();
+  return value.dump();
 }
 
-std::string inlineText(const Json& v) {
-  if (!v.is_structured()) return scalarText(v);
+std::string inlineText(const Json& json) {
+  if (!json.is_structured()) return scalarText(json);
   std::string out;
-  if (v.is_array()) {
-    for (const Json& item : v) out += (out.empty() ? "" : ", ") + (item.is_structured() ? "(" + inlineText(item) + ")" : scalarText(item));
+  if (json.is_array()) {
+    for (const Json& item : json) out += (out.empty() ? "" : ", ") + (item.is_structured() ? "(" + inlineText(item) + ")" : scalarText(item));
     return out.empty() ? "none" : out;
   }
-  for (const auto& [key, value] : v.items()) out += (out.empty() ? "" : ",  ") + readableName(key) + ": " + inlineText(value);
+  for (const auto& [key, value] : json.items()) out += (out.empty() ? "" : ",  ") + readableName(key) + ": " + inlineText(value);
   return out;
 }
 
 }  // namespace
 
 std::string readableName(const std::string& identifier) {
-  std::string s = identifier;
-  for (char& c : s)
-    if (c == '_') c = ' ';
-  if (!s.empty()) s[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(s[0])));
-  return s;
+  std::string name = identifier;
+  for (char& letter : name)
+    if (letter == '_') letter = ' ';
+  if (!name.empty()) name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
+  return name;
 }
 
 std::vector<FormField> formFields(const ToolDefinition& tool) {
   std::vector<FormField> fields;
   const Json required = tool.inputSchema.value("required", Json::array());
   const Json properties = tool.inputSchema.value("properties", Json::object());
-  for (const auto& [name, p] : properties.items()) {
-    FormField f;
-    f.name = name;
-    f.label = readableName(name);
-    f.description = p.value("description", std::string());
-    for (const Json& r : required) f.required = f.required || r == name;
-    const std::string type = p.value("type", std::string("string"));
-    if (type == "number") f.kind = FieldKind::Number;
-    else if (type == "integer") f.kind = FieldKind::Integer;
-    else if (type == "boolean") f.kind = FieldKind::Boolean;
+  for (const auto& [name, property] : properties.items()) {
+    FormField field;
+    field.name = name;
+    field.label = readableName(name);
+    field.description = property.value("description", std::string());
+    for (const Json& entry : required) field.required = field.required || entry == name;
+    const std::string type = property.value("type", std::string("string"));
+    if (type == "number") field.kind = FieldKind::Number;
+    else if (type == "integer") field.kind = FieldKind::Integer;
+    else if (type == "boolean") field.kind = FieldKind::Boolean;
     else if (type == "array") {
-      f.kind = FieldKind::NumberList;
-      if (p.contains("minItems") && p.contains("maxItems") && p["minItems"] == p["maxItems"]) f.count = p["minItems"].get<int>();
+      field.kind = FieldKind::NumberList;
+      if (property.contains("minItems") && property.contains("maxItems") && property["minItems"] == property["maxItems"]) field.count = property["minItems"].get<int>();
     }
-    if (p.contains("enum")) {
-      f.kind = FieldKind::Choice;
-      for (const Json& e : p["enum"]) f.choices.push_back(scalarText(e));
+    if (property.contains("enum")) {
+      field.kind = FieldKind::Choice;
+      for (const Json& choice : property["enum"]) field.choices.push_back(scalarText(choice));
     }
-    if (p.contains("default")) {
-      const Json& d = p["default"];
-      f.defaultText = d.is_boolean() ? (d.get<bool>() ? "true" : "false") : d.is_array() ? inlineText(d) : scalarText(d);
+    if (property.contains("default")) {
+      const Json& value = property["default"];
+      field.defaultText = value.is_boolean() ? (value.get<bool>() ? "true" : "false") : value.is_array() ? inlineText(value) : scalarText(value);
     }
-    fields.push_back(std::move(f));
+    fields.push_back(std::move(field));
   }
   return fields;
 }
 
 FormResult readForm(const std::vector<FormField>& fields, const std::map<std::string, std::string>& text) {
-  FormResult r;
-  for (const FormField& f : fields) {
-    const auto it = text.find(f.name);
-    const std::string t = it == text.end() ? std::string() : trimmed(it->second);
-    if (t.empty()) {
-      if (f.required) r.errors[f.name] = "Required";
+  FormResult result;
+  for (const FormField& field : fields) {
+    const auto it = text.find(field.name);
+    const std::string input = it == text.end() ? std::string() : trimmed(it->second);
+    if (input.empty()) {
+      if (field.required) result.errors[field.name] = "Required";
       continue;                           // optional and empty: the solver uses its default
     }
-    switch (f.kind) {
+    switch (field.kind) {
       case FieldKind::Text:
       case FieldKind::Choice:
-        r.arguments[f.name] = t;
+        result.arguments[field.name] = input;
         break;
       case FieldKind::Boolean:
-        r.arguments[f.name] = t == "true";
+        result.arguments[field.name] = input == "true";
         break;
       case FieldKind::Number:
-        if (const auto v = parse<double>(t)) r.arguments[f.name] = *v;
-        else r.errors[f.name] = "Enter a number, for example 0.005";
+        if (const auto number = parse<double>(input)) result.arguments[field.name] = *number;
+        else result.errors[field.name] = "Enter a number, for example 0.005";
         break;
       case FieldKind::Integer:
-        if (const auto v = parse<long long>(t)) r.arguments[f.name] = *v;
-        else r.errors[f.name] = "Enter a whole number";
+        if (const auto number = parse<long long>(input)) result.arguments[field.name] = *number;
+        else result.errors[field.name] = "Enter a whole number";
         break;
       case FieldKind::NumberList: {
-        const auto v = parseList(t);
-        if (!v || v->empty()) r.errors[f.name] = "Enter numbers separated by commas";
-        else if (f.count && static_cast<int>(v->size()) != f.count)
-          r.errors[f.name] = "Enter " + std::to_string(f.count) + " numbers separated by commas";
-        else r.arguments[f.name] = *v;
+        const auto numbers = parseList(input);
+        if (!numbers || numbers->empty()) result.errors[field.name] = "Enter numbers separated by commas";
+        else if (field.count && static_cast<int>(numbers->size()) != field.count)
+          result.errors[field.name] = "Enter " + std::to_string(field.count) + " numbers separated by commas";
+        else result.arguments[field.name] = *numbers;
         break;
       }
     }
   }
-  return r;
+  return result;
 }
 
 std::vector<ResultRow> resultRows(const Json& result) {

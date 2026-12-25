@@ -6,7 +6,7 @@ for package, header in (("mkl-include", "mkl_pardiso.h"),):
         files = metadata.files(package) or []
     except metadata.PackageNotFoundError:
         continue
-    for f in files:
-        if f.name == header:
-            print(f.locate().resolve().parent.parent.as_posix())
+    for file in files:
+        if file.name == header:
+            print(file.locate().resolve().parent.parent.as_posix())
             raise SystemExit

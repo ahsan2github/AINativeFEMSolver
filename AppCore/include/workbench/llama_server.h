@@ -35,7 +35,7 @@ public:
 
 private:
   void poll(int triesLeft);
-  void setState(State s, std::string message);
+  void setState(State state, std::string message);
   void end();
 
   IPlatform& platform_;

@@ -11,10 +11,10 @@ using namespace fem3d;
 
 TEST(Quadrature, GaussLineIsExactToDegree2nMinus1) {
   for (int n = 1; n <= 5; ++n) {
-    const QuadRule r = gaussLine(n);
+    const QuadRule rule = gaussLine(n);
     for (int p = 0; p <= 2 * n - 1; ++p) {
       Real s = 0;
-      for (int g = 0; g < r.size(); ++g) s += r.weights[g] * std::pow(r.points[g].x(), p);
+      for (int g = 0; g < rule.size(); ++g) s += rule.weights[g] * std::pow(rule.points[g].x(), p);
       EXPECT_NEAR(s, p % 2 ? 0.0 : 2.0 / (p + 1), 1e-14) << "n=" << n << " p=" << p;
     }
   }
@@ -22,9 +22,9 @@ TEST(Quadrature, GaussLineIsExactToDegree2nMinus1) {
 
 TEST(Quadrature, HexWeightsSumToReferenceVolume) {
   for (int n = 1; n <= 3; ++n) {
-    const QuadRule r = gaussHex(n);
+    const QuadRule rule = gaussHex(n);
     Real s = 0;
-    for (Real w : r.weights) s += w;
+    for (Real w : rule.weights) s += w;
     EXPECT_NEAR(s, 8.0, 1e-13);
   }
 }
@@ -55,59 +55,59 @@ TEST(Hex8, JxWSumsToVolumeOfParallelepiped) {
   ElemVec N;
   ShapeGrad dN;
   Real V = 0;
-  const QuadRule& r = el.volumeRule();
-  for (int g = 0; g < r.size(); ++g) {
-    el.shape(r.points[g], N, dN);
-    V += (dN.transpose() * Xe).determinant() * r.weights[g];
+  const QuadRule& rule = el.volumeRule();
+  for (int g = 0; g < rule.size(); ++g) {
+    el.shape(rule.points[g], N, dN);
+    V += (dN.transpose() * Xe).determinant() * rule.weights[g];
   }
   EXPECT_NEAR(V, e1.dot(e2.cross(e3)), 1e-14);
 }
 
 TEST(Voxel, FaceAreasNormalsAndNames) {
-  VoxelGrid g(1, 1, 1, Vec3(1, 2, 3));
-  const Mesh m = g.buildMesh();
+  VoxelGrid grid(1, 1, 1, Vec3(1, 2, 3));
+  const Mesh mesh = grid.buildMesh();
   const Real area[6] = {6, 6, 3, 3, 2, 2};
   const Vec3 normal[6] = {-Vec3::UnitX(), Vec3::UnitX(), -Vec3::UnitY(), Vec3::UnitY(), -Vec3::UnitZ(), Vec3::UnitZ()};
   const char* name[6] = {"xmin", "xmax", "ymin", "ymax", "zmin", "zmax"};
   for (int f = 0; f < 6; ++f) {
-    const auto info = m.faceSetInfo(name[f]);
+    const auto info = mesh.faceSetInfo(name[f]);
     EXPECT_NEAR(info.area, area[f], 1e-14) << name[f];
     EXPECT_LT((info.meanNormal - normal[f]).norm(), 1e-14) << name[f];
   }
-  EXPECT_EQ(m.faceSetInfo("top").name, "zmax");      // alias
-  EXPECT_NEAR(m.faceSetInfo("exterior").area, 22.0, 1e-13);
+  EXPECT_EQ(mesh.faceSetInfo("top").name, "zmax");      // alias
+  EXPECT_NEAR(mesh.faceSetInfo("exterior").area, 22.0, 1e-13);
 }
 
 TEST(Voxel, NamedCutBecomesFaceSet) {
-  VoxelGrid g(10, 10, 4, Vec3(1, 1, 1));
-  g.subtractCylinder("bolt_hole", Vec3(5, 5, 0), 2, 2.0);
-  const Mesh m = g.buildMesh();
-  ASSERT_TRUE(m.hasFaceSet("bolt_hole"));
-  const auto hole = m.faceSetInfo("bolt_hole");
+  VoxelGrid grid(10, 10, 4, Vec3(1, 1, 1));
+  grid.subtractCylinder("bolt_hole", Vec3(5, 5, 0), 2, 2.0);
+  const Mesh mesh = grid.buildMesh();
+  ASSERT_TRUE(mesh.hasFaceSet("bolt_hole"));
+  const auto hole = mesh.faceSetInfo("bolt_hole");
   EXPECT_GT(hole.area, 0);
   EXPECT_LT(hole.meanNormal.norm(), 1e-12);              // faces point inward to the axis from all sides
   EXPECT_NEAR(hole.centroid.x(), 5.0, 1e-12);
-  EXPECT_NEAR(m.faceSetInfo("top").area, g.numActive() / 4.0, 1e-12);   // one top face per active column
+  EXPECT_NEAR(mesh.faceSetInfo("top").area, grid.numActive() / 4.0, 1e-12);   // one top face per active column
   try {
-    m.faceSet("upper_face");
+    mesh.faceSet("upper_face");
     FAIL() << "expected an exception";
-  } catch (const std::invalid_argument& e) {
-    EXPECT_NE(std::string(e.what()).find("Available:"), std::string::npos);
-    EXPECT_NE(std::string(e.what()).find("bolt_hole"), std::string::npos);
+  } catch (const std::invalid_argument& error) {
+    EXPECT_NE(std::string(error.what()).find("Available:"), std::string::npos);
+    EXPECT_NE(std::string(error.what()).find("bolt_hole"), std::string::npos);
   }
 }
 
 TEST(Assembly, LinearConductivityMatrixIsSymmetricWithZeroRowSums) {
-  VoxelGrid g(3, 2, 2, Vec3(0.1, 0.2, 0.15));
-  Problem p;
-  p.mesh = g.buildMesh();
-  p.materials = {makeMaterial("m", test::constant(3.0))};
-  p.addHeatKernels();
-  Assembler A(p);
+  VoxelGrid grid(3, 2, 2, Vec3(0.1, 0.2, 0.15));
+  Problem problem;
+  problem.mesh = grid.buildMesh();
+  problem.materials = {makeMaterial("m", test::constant(3.0))};
+  problem.addHeatKernels();
+  Assembler assembler(problem);
   VecX R;
   SpMat K;
-  const VecX T = VecX::LinSpaced(p.mesh.numNodes(), 1, 5);
-  A.assemble(T, T, 0, 0, true, R, K);
+  const VecX T = VecX::LinSpaced(problem.mesh.numNodes(), 1, 5);
+  assembler.assemble(T, T, 0, 0, true, R, K);
   const MatX Kd(K);
   EXPECT_LT((Kd - Kd.transpose()).norm(), 1e-12 * Kd.norm());
   EXPECT_LT((Kd * VecX::Ones(T.size())).norm(), 1e-12 * Kd.norm());   // constant field carries no flux

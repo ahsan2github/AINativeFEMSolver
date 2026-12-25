@@ -57,13 +57,15 @@ public:
   std::string surfaceGuide() const;
 
 private:
-  void setState(State s, std::string message);
+  void setState(State state, std::string message);
   void createModel();
+  void finish(Activity call, const ToolResult& result, const McpClient::ToolCallback& done);   // record it, then answer
+  bool isReadOnly(const std::string& tool) const;
   void refreshModel(std::function<void()> done);
   void refreshGeometry();
   void setGeometry(std::string file, std::string message);
   void changeRunning(int by);
-  ToolDefinition adapt(ToolDefinition t) const;
+  ToolDefinition adapt(ToolDefinition definition) const;
 
   McpClient client_;
   State state_ = State::Stopped;

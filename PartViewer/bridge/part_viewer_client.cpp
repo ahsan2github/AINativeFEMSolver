@@ -7,32 +7,32 @@
 namespace partviewer {
 
 struct PartViewer::Impl {
-  void* v = nullptr;
+  void* handle = nullptr;
   char error[1024] = "";
 };
 
-PartViewer::PartViewer() : d(std::make_unique<Impl>()) {
-  d->v = pv_create(d->error, sizeof d->error);
-  if (!d->v) throw std::runtime_error(d->error);
+PartViewer::PartViewer() : impl_(std::make_unique<Impl>()) {
+  impl_->handle = pv_create(impl_->error, sizeof impl_->error);
+  if (!impl_->handle) throw std::runtime_error(impl_->error);
 }
-PartViewer::~PartViewer() { pv_destroy(d->v); }
+PartViewer::~PartViewer() { pv_destroy(impl_->handle); }
 std::string PartViewer::show(const std::string& path) {
-  pv_show(d->v, path.c_str(), d->error, sizeof d->error);
-  return d->error;
+  pv_show(impl_->handle, path.c_str(), impl_->error, sizeof impl_->error);
+  return impl_->error;
 }
 void PartViewer::setColors(Color background, Color edges) {
-  const double b[] = {background.r, background.g, background.b}, e[] = {edges.r, edges.g, edges.b};
-  pv_set_colors(d->v, b, e);
+  const double backgroundRgb[] = {background.r, background.g, background.b}, edgesRgb[] = {edges.r, edges.g, edges.b};
+  pv_set_colors(impl_->handle, backgroundRgb, edgesRgb);
 }
 void PartViewer::render(int width, int height) {
-  pv_render(d->v, width, height, d->error, sizeof d->error);
-  if (d->error[0]) throw std::runtime_error(d->error);
+  pv_render(impl_->handle, width, height, impl_->error, sizeof impl_->error);
+  if (impl_->error[0]) throw std::runtime_error(impl_->error);
 }
-void PartViewer::startRotation(int x, int y) { pv_start_rotation(d->v, x, y); }
-void PartViewer::rotate(int x, int y) { pv_rotate(d->v, x, y); }
-void PartViewer::pan(int dx, int dy) { pv_pan(d->v, dx, dy); }
-void PartViewer::zoom(int x, int y, double steps) { pv_zoom(d->v, x, y, steps); }
-void PartViewer::fit() { pv_fit(d->v); }
-void PartViewer::lookFromCorner() { pv_look_from_corner(d->v); }
+void PartViewer::startRotation(int x, int y) { pv_start_rotation(impl_->handle, x, y); }
+void PartViewer::rotate(int x, int y) { pv_rotate(impl_->handle, x, y); }
+void PartViewer::pan(int dx, int dy) { pv_pan(impl_->handle, dx, dy); }
+void PartViewer::zoom(int x, int y, double steps) { pv_zoom(impl_->handle, x, y, steps); }
+void PartViewer::fit() { pv_fit(impl_->handle); }
+void PartViewer::lookFromCorner() { pv_look_from_corner(impl_->handle); }
 
 }  // namespace partviewer

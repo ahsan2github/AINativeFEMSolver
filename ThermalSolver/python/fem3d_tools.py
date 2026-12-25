@@ -55,16 +55,16 @@ def _import_pyfem3d():
     # in build/src, which a bare "pyfem3d*" glob would pick before build/src/Release.
     tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
     found_other = []
-    for c in candidates:
-        if not c or not Path(c).is_dir():
+    for candidate in candidates:
+        if not candidate or not Path(candidate).is_dir():
             continue
-        modules = [m for m in Path(c).glob("pyfem3d*") if m.is_file() and m.suffix in (".pyd", ".so")]
+        modules = [module for module in Path(candidate).glob("pyfem3d*") if module.is_file() and module.suffix in (".pyd", ".so")]
         if not modules:
             continue
-        if not any(tag in m.name or m.name in ("pyfem3d.pyd", "pyfem3d.so") for m in modules):
-            found_other += [str(m) for m in modules]
+        if not any(tag in module.name or module.name in ("pyfem3d.pyd", "pyfem3d.so") for module in modules):
+            found_other += [str(module) for module in modules]
             continue
-        sys.path.insert(0, str(c))
+        sys.path.insert(0, str(candidate))
         import pyfem3d
         return pyfem3d
     if found_other:
@@ -84,9 +84,9 @@ def to_plain(obj: Any, digits: int = 6) -> Any:
             return str(obj)
         return float(f"{obj:.{digits}g}")
     if isinstance(obj, dict):
-        return {str(k): to_plain(v, digits) for k, v in obj.items()}
+        return {str(key): to_plain(value, digits) for key, value in obj.items()}
     if isinstance(obj, (list, tuple)):
-        return [to_plain(v, digits) for v in obj]
+        return [to_plain(value, digits) for value in obj]
     out = {}
     for name in dir(obj):
         if name.startswith("_"):
@@ -99,10 +99,10 @@ def to_plain(obj: Any, digits: int = 6) -> Any:
 
 
 def _describe_validation_error(err: jsonschema.ValidationError) -> str:
-    where = ".".join(str(p) for p in err.absolute_path)
+    where = ".".join(str(part) for part in err.absolute_path)
     if err.validator == "oneOf":
-        options = [s.get("required", []) for s in err.validator_value]
-        return "give exactly one of: " + ", ".join("/".join(o) for o in options)
+        options = [schema.get("required", []) for schema in err.validator_value]
+        return "give exactly one of: " + ", ".join("/".join(option) for option in options)
     return f"argument '{where}': {err.message}" if where else err.message
 
 
@@ -111,8 +111,8 @@ class ToolRunner:
                  mesher="gmsh"):
         """mesher: a name registered in python/meshing, or a Mesher object."""
         self.pyfem3d = _import_pyfem3d()
-        with open(schema_path, encoding="utf-8") as f:
-            self.schema = json.load(f)
+        with open(schema_path, encoding="utf-8") as file:
+            self.schema = json.load(file)
         self.functions = {fn["name"]: fn for fn in self.schema["functions"]}
         # The schemas only use Draft-7 features, so older jsonschema releases work too.
         validator = getattr(jsonschema, "Draft202012Validator", jsonschema.Draft7Validator)
@@ -126,18 +126,18 @@ class ToolRunner:
     def surface_names(self) -> list[str]:
         """Names (and aliases) of the current surfaces; empty while there is no voxel grid or mesh."""
         try:
-            d = self.session.describe_model()
+            description = self.session.describe_model()
         except ValueError:
             return []
         names = []
-        for s in d.surfaces:
-            names.append(s.name)
-            names.extend(s.aliases)
+        for surface in description.surfaces:
+            names.append(surface.name)
+            names.extend(surface.aliases)
         return names
 
     def material_names(self) -> list[str]:
         """Names (and aliases) of the library materials."""
-        return [n for m in self.session.list_materials().materials for n in (m.name, *m.aliases)]
+        return [name for material in self.session.list_materials().materials for name in (material.name, *material.aliases)]
 
     def tools(self, with_surface_enums: bool = True) -> list[dict]:
         """OpenAI-style tool definitions. With a model present, surface arguments become enums of the
@@ -165,10 +165,10 @@ class ToolRunner:
 
     def system_prompt(self) -> str:
         """Units and conventions block for the model's system prompt."""
-        s = self.schema
-        lines = [s["description"], "", "Units: " + ", ".join(f"{k} in {v}" for k, v in s["units"].items()) + "."]
-        lines += ["", "Conventions:"] + [f"- {c}" for c in s["conventions"]]
-        lines += ["", "Typical order: " + " -> ".join(s["workflow"]), "", s["errors"]["description"]]
+        schema = self.schema
+        lines = [schema["description"], "", "Units: " + ", ".join(f"{key} in {value}" for key, value in schema["units"].items()) + "."]
+        lines += ["", "Conventions:"] + [f"- {convention}" for convention in schema["conventions"]]
+        lines += ["", "Typical order: " + " -> ".join(schema["workflow"]), "", schema["errors"]["description"]]
         return "\n".join(lines)
 
     # ---------------------------------------------------------------- execution
@@ -194,32 +194,32 @@ class ToolRunner:
         if isinstance(arguments, str):                     # some models send arguments as a JSON string
             try:
                 arguments = json.loads(arguments) if arguments.strip() else {}
-            except json.JSONDecodeError as e:
-                return error(f"arguments are not valid JSON: {e}")
+            except json.JSONDecodeError as exception:
+                return error(f"arguments are not valid JSON: {exception}")
         if not isinstance(arguments, dict):
             return error("arguments must be a JSON object")
         allowed = self.functions[name]["parameters"].get("properties", {})
-        unknown = [k for k in arguments if k not in allowed]
+        unknown = [key for key in arguments if key not in allowed]
         if unknown:
             return error(f"unknown argument(s) {unknown}. '{name}' accepts: {', '.join(allowed) or 'no arguments'}")
-        errors = sorted(self._validators[name].iter_errors(arguments), key=lambda e: list(e.absolute_path))
+        errors = sorted(self._validators[name].iter_errors(arguments), key=lambda err: list(err.absolute_path))
         if errors:
-            return error("; ".join(_describe_validation_error(e) for e in errors[:3]))
+            return error("; ".join(_describe_validation_error(err) for err in errors[:3]))
         try:
             result = getattr(self.handler(name), name)(**arguments)
             if name == "create_voxel_grid":
                 self.part.close()
-        except (ValueError, RuntimeError, TypeError) as e:
-            return error(str(e))
+        except (ValueError, RuntimeError, TypeError) as exception:
+            return error(str(exception))
         return {"ok": True, "function": name, "result": to_plain(result)}
 
     def run(self, calls: list[dict], stop_on_error: bool = False) -> list[dict]:
         """Execute a list of {"name": ..., "arguments": ...} in order."""
         replies = []
-        for c in calls:
-            r = self.call(c.get("name", ""), c.get("arguments"))
-            replies.append(r)
-            if stop_on_error and not r["ok"]:
+        for call in calls:
+            reply = self.call(call.get("name", ""), call.get("arguments"))
+            replies.append(reply)
+            if stop_on_error and not reply["ok"]:
                 break
         return replies
 
@@ -228,14 +228,14 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print(__doc__)
         return 2
-    with open(argv[1], encoding="utf-8") as f:
-        calls = json.load(f)
+    with open(argv[1], encoding="utf-8") as file:
+        calls = json.load(file)
     runner = ToolRunner()
     ok = True
-    for c, r in zip(calls, runner.run(calls)):
-        ok &= r["ok"]
-        print(f">>> {c['name']}({json.dumps(c.get('arguments', {}))})")
-        print("    " + json.dumps(r.get("result", r.get("error")), indent=None))
+    for call, reply in zip(calls, runner.run(calls)):
+        ok &= reply["ok"]
+        print(f">>> {call['name']}({json.dumps(call.get('arguments', {}))})")
+        print("    " + json.dumps(reply.get("result", reply.get("error")), indent=None))
     return 0 if ok else 1
 
 

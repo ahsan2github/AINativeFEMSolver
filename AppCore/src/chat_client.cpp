@@ -35,13 +35,13 @@ struct ChatClient::Stream {
     if (raw.size() < 8192) raw += bytes;
     for (const std::string& event : sse.feed(bytes)) {
       if (event == "[DONE]") continue;
-      const Json j = Json::parse(event, nullptr, false);
-      if (!j.is_object()) continue;
-      if (j.contains("error")) {
-        error = j["error"].is_object() ? j["error"].value("message", std::string("unknown error")) : j["error"].dump();
+      const Json message = Json::parse(event, nullptr, false);
+      if (!message.is_object()) continue;
+      if (message.contains("error")) {
+        error = message["error"].is_object() ? message["error"].value("message", std::string("unknown error")) : message["error"].dump();
         continue;
       }
-      const Json choices = j.value("choices", Json::array());
+      const Json choices = message.value("choices", Json::array());
       if (choices.empty()) continue;
       const Json& choice = choices[0];
       if (const std::string reason = text(choice, "finish_reason"); !reason.empty()) reply.finishReason = reason;
@@ -50,13 +50,13 @@ struct ChatClient::Stream {
   }
 
   void add(const Json& delta) {
-    if (const std::string t = text(delta, "reasoning_content"); !t.empty()) {
-      reply.thinking += t;
-      if (handlers.onThinking) handlers.onThinking(t);
+    if (const std::string piece = text(delta, "reasoning_content"); !piece.empty()) {
+      reply.thinking += piece;
+      if (handlers.onThinking) handlers.onThinking(piece);
     }
-    if (const std::string t = text(delta, "content"); !t.empty()) {
-      reply.text += t;
-      if (handlers.onText) handlers.onText(t);
+    if (const std::string piece = text(delta, "content"); !piece.empty()) {
+      reply.text += piece;
+      if (handlers.onText) handlers.onText(piece);
     }
     if (!delta.contains("tool_calls") || !delta["tool_calls"].is_array()) return;
     for (const Json& part : delta["tool_calls"]) {
@@ -73,9 +73,9 @@ struct ChatClient::Stream {
 
   void finish(int status, std::string transportError) {
     if (status != 200) {
-      const Json j = Json::parse(raw, nullptr, false);
-      if (j.is_object() && j.contains("error") && j["error"].is_object())
-        error = j["error"].value("message", std::string());
+      const Json body = Json::parse(raw, nullptr, false);
+      if (body.is_object() && body.contains("error") && body["error"].is_object())
+        error = body["error"].value("message", std::string());
       if (error.empty()) error = transportError.empty() ? "HTTP status " + std::to_string(status) : transportError;
     } else if (error.empty() && reply.finishReason.empty()) {
       error = transportError.empty() ? "the model's reply was cut off" : transportError;
