@@ -1,10 +1,10 @@
 @echo off
-rem Configure, build and test FEM3D with MSVC. Double-click or run from any prompt.
+rem Configure, build and test all of FEM3D (..\CMakeLists.txt) with MSVC. Double-click or run from any prompt.
 rem Uses the Visual Studio CMake generator (no developer prompt needed) and the CMake that ships with
 rem Visual Studio. Build files go to ..\FEM3D-build; everything is logged to build_msvc.log.
 setlocal
 cd /d "%~dp0"
-set "SRC=%~dp0."
+set "SRC=%~dp0.."
 set "BUILD=%~dp0..\FEM3D-build"
 set "LOG=%~dp0build_msvc.log"
 echo FEM3D MSVC build, %date% %time% > "%LOG%"

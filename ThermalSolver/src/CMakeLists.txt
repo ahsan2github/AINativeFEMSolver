@@ -11,9 +11,9 @@ list(REMOVE_ITEM FEM3D_SOURCES
 
 # Collect all headers so they are listed (and grouped) in Visual Studio projects.
 file(GLOB_RECURSE FEM3D_HEADERS CONFIGURE_DEPENDS
-    "${CMAKE_SOURCE_DIR}/include/*.h"
-    "${CMAKE_SOURCE_DIR}/include/*.hpp"
-    "${CMAKE_SOURCE_DIR}/include/*.hh"
+    "${PROJECT_SOURCE_DIR}/include/*.h"
+    "${PROJECT_SOURCE_DIR}/include/*.hpp"
+    "${PROJECT_SOURCE_DIR}/include/*.hh"
 )
 
 # Skeleton phase: with no implementation files yet, expose fem3d as an
@@ -30,11 +30,11 @@ endif()
 
 # Organize headers and sources into separate Visual Studio filter folders so
 # both are visible in the generated solution.
-source_group(TREE "${CMAKE_SOURCE_DIR}/include" PREFIX "Header Files" FILES ${FEM3D_HEADERS})
+source_group(TREE "${PROJECT_SOURCE_DIR}/include" PREFIX "Header Files" FILES ${FEM3D_HEADERS})
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" PREFIX "Source Files" FILES ${FEM3D_SOURCES})
 
 target_include_directories(fem3d ${FEM3D_SCOPE}
-    "${CMAKE_SOURCE_DIR}/include"
+    "${PROJECT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
@@ -42,7 +42,7 @@ target_link_libraries(fem3d ${FEM3D_SCOPE} Eigen3::Eigen)
 
 # nlohmann/json (header-only, vendored) reads the material library; only material_library.cpp uses it.
 if(FEM3D_SOURCES)
-    target_include_directories(fem3d PRIVATE "${CMAKE_SOURCE_DIR}/thirdparty")
+    target_include_directories(fem3d PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty")
 endif()
 
 if(TARGET fem3d_mkl AND FEM3D_SOURCES)

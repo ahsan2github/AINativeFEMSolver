@@ -103,7 +103,7 @@ Double-click `build_msvc.bat` in the project folder. It:
 1. finds Visual Studio 2022 with vswhere (`C:\Program Files\Microsoft Visual Studio\2022\Community`);
 2. finds CMake: PATH, then Visual Studio's bundled copy, then `C:\Program Files\CMake\bin\cmake.exe` (installed
    2026-12-09, CMake 4.5.1);
-3. configures with the **"Visual Studio 17 2022" generator, x64** — no developer prompt / vcvars needed;
+3. configures the top-level project (`..\CMakeLists.txt`: solver and GUI in one solution) with the **"Visual Studio 17 2022" generator, x64** — no developer prompt / vcvars needed;
    build dir `C:\Users\ahsan\Documents\FEM3D\FEM3D-build` (next to `ThermalSolver`, ignored by git);
 4. builds Release, runs ctest, then pip-installs `jsonschema pytest` and runs `pytest tests/python`.
 Everything goes to `build_msvc.log` (EXIT codes: CONFIGURE_EXIT, BUILD_EXIT, CTEST_EXIT, PYTEST_EXIT).

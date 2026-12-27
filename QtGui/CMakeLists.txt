@@ -57,12 +57,14 @@ if(MSVC)
     endif()
     file(GLOB occt_needs "${FEM3D_VCPKG}/bin/*.dll")        # used by OCCT's own DLLs
     list(FILTER occt_needs EXCLUDE REGEX "/TK[^/]*$")
-    add_custom_command(OUTPUT deployed.stamp
+    set(stamp "${CMAKE_CURRENT_BINARY_DIR}/deployed_$<CONFIG>.stamp")
+    set(folder $<TARGET_FILE_DIR:fem3d_workbench>)          # Visual Studio has one folder per configuration
+    add_custom_command(OUTPUT "${stamp}"
         COMMAND Qt6::windeployqt --release --no-translations --no-compiler-runtime
-                --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml" --dir "${CMAKE_CURRENT_BINARY_DIR}" ${programs}
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_RUNTIME_DLLS:fem3d_workbench> ${occt_needs} "${CMAKE_CURRENT_BINARY_DIR}"
-        COMMAND "${CMAKE_COMMAND}" -E touch deployed.stamp
+                --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml" --dir "${folder}" ${programs}
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_RUNTIME_DLLS:fem3d_workbench> ${occt_needs} "${folder}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
         DEPENDS ${programs}
         COMMAND_EXPAND_LISTS VERBATIM)
-    add_custom_target(deploy ALL DEPENDS deployed.stamp)
+    add_custom_target(deploy ALL DEPENDS "${stamp}")
 endif()
