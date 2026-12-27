@@ -1,7 +1,8 @@
 """Runs one Gmsh job in its own process:  python gmsh_worker.py job.json   (written by gmsh_mesher.py).
 
-Everything specific to Gmsh is in this file. It works in mm and writes a .msh file (format 4.1) whose physical
-volumes are the solids of the part, plus a small JSON reply: {"ok": true} or {"ok": false, "error": "..."}.
+Everything specific to Gmsh is in this file. It works in mm, because CAD kernels have absolute tolerances made for that
+scale. It writes the .msh file described in mesher.py, in m, or a .brep file, in mm, plus a small JSON reply:
+{"ok": true} or {"ok": false, "error": "..."}.
 """
 import json
 import math
@@ -154,6 +155,7 @@ def main():
         gmsh.option.setNumber("General.Terminal", 0)
         if job["task"] == "mesh":
             mesh(gmsh, job)
+            gmsh.option.setNumber("Mesh.ScalingFactor", 1 / MM)      # applied to the nodes when the file is written
         elif job["task"] == "shape":              # the output is a .brep file
             build(gmsh, job["operations"])
         else:
@@ -161,6 +163,7 @@ def main():
                 gmsh.open(job["path"])
             except Exception as error:
                 raise JobError(f"Gmsh cannot read '{job['path']}': {error}") from None
+            gmsh.option.setNumber("Mesh.ScalingFactor", job["scale"])
         gmsh.option.setNumber("Mesh.MshFileVersion", 4.1)
         gmsh.option.setNumber("Mesh.Binary", 0)
         gmsh.write(job["output"])

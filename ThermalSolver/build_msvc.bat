@@ -83,7 +83,7 @@ echo ==== Python tests >> "%LOG%"
 "%PYEXE%" -m pip install --user --quiet jsonschema pytest gmsh >> "%LOG%" 2>&1
 set "PYFEM3D_PATH=%BUILD%\src\Release"
 dir /b "%PYFEM3D_PATH%\pyfem3d*" >> "%LOG%" 2>&1
-"%PYEXE%" -m pytest -q -p no:cacheprovider tests\python >> "%LOG%" 2>&1
+"%PYEXE%" -m pytest -q -p no:cacheprovider tests\python ..\Meshing\tests >> "%LOG%" 2>&1
 echo PYTEST_EXIT=%errorlevel% >> "%LOG%"
 goto :done
 

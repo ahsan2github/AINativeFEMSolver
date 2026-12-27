@@ -1,5 +1,5 @@
 """Gmsh backend. Gmsh runs in a separate Python process (gmsh_worker.py): a crash or an endless meshing run
-cannot take the agent down. The mesh comes back as a .msh file, which C++ reads."""
+cannot take the agent down."""
 from __future__ import annotations
 
 import importlib.util
@@ -14,14 +14,12 @@ from .mesher import Mesher, MesherError, MeshOptions
 from .part import Part
 
 _WORKER = Path(__file__).with_name("gmsh_worker.py")
-_MM = 1000.0   # the worker works in mm: CAD kernels have absolute tolerances made for that scale
 
 
 class GmshMesher(Mesher):
     name = "gmsh"
 
-    def __init__(self, pyfem3d, python: str = sys.executable, timeout: float = 300):
-        self._pyfem3d = pyfem3d
+    def __init__(self, python: str = sys.executable, timeout: float = 300):
         self._python = python
         self._timeout = timeout
 
@@ -29,28 +27,19 @@ class GmshMesher(Mesher):
     def available() -> bool:
         return importlib.util.find_spec("gmsh") is not None
 
-    def generate(self, part: Part, options: MeshOptions):
-        job = {"task": "mesh", "operations": self._operations(part), "options": asdict(options)}
-        return self._run(job, 1 / _MM)
+    def generate(self, part: Part, options: MeshOptions, output: str) -> None:
+        self._work({"task": "mesh", "operations": self._operations(part), "options": asdict(options), "output": output})
 
     def write_shape(self, part: Part, path: str) -> None:
         self._work({"task": "shape", "operations": self._operations(part), "output": path})
 
-    def read_file(self, path: str, scale: float):
-        return self._run({"task": "convert", "path": str(Path(path).resolve())}, scale)
+    def convert(self, path: str, scale: float, output: str) -> None:
+        self._work({"task": "convert", "path": str(Path(path).resolve()), "scale": scale, "output": output})
 
     @staticmethod
     def _operations(part: Part) -> list[dict]:
         return [{"kind": op.kind, "name": op.name, "type": type(op.shape).__name__, **asdict(op.shape)}
                 for op in part.operations]
-
-    def _run(self, job: dict, scale: float):
-        with tempfile.TemporaryDirectory(prefix="fem3d_mesh_") as tmp:
-            out = Path(tmp) / "part.msh"
-            self._work({**job, "output": str(out)})
-            data = self._pyfem3d.read_msh(str(out), scale)
-            data.source = self.name if job["task"] == "mesh" else f"mesh file {Path(job['path']).name}"
-            return data
 
     def _work(self, job: dict) -> None:
         """Run one job in the worker process; it writes job["output"]."""

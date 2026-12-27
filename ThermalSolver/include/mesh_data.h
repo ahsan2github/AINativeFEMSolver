@@ -1,6 +1,6 @@
 #pragma once
-// MeshData: what a mesher hands to the solver. Plain arrays, no solver types, so any mesher (Gmsh today)
-// or mesh file can fill it. importMesh() turns it into a Mesh: it checks the data, drops unused nodes,
+// MeshData: the content of a mesh file, which is how a mesher (folder Meshing) hands over its mesh. Plain arrays,
+// no solver types, so another file format can fill it too. importMesh() turns it into a Mesh: it checks the data, drops unused nodes,
 // finds the exterior and names the surfaces. That work is done here once, not in every mesher.
 #include <array>
 #include <string>

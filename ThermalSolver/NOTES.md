@@ -32,14 +32,14 @@ Earlier the same day: the JSON API, `Session`, the Python tool layer and the Win
 | Core solver (C++17, Eigen) | Done | `include/` (18 headers), `src/` (14 library sources + `main.cpp`, `bindings.cpp`) |
 | JSON tool schema (31 tools) | Done, v0.4.0 | `schemas/api.json` |
 | Mixed element types (Hex8, Prism6, Pyramid5, Tet4, Tet10) | Core done 2026-12-21, tested on Linux; **MSVC build pending** | section 5.1 |
-| Meshing: LLM tools -> `Mesher` interface -> Gmsh | Done 2026-12-21, tested on Linux with Gmsh 5.0.0 and scripted calls; **MSVC build and a live LLM run pending** | `python/meshing/`, `python/part_tools.py`, section 6.2 |
+| Meshing: LLM tools -> `Mesher` interface -> Gmsh | Done 2026-12-21, tested on Linux with Gmsh 5.0.0 and scripted calls; **MSVC build and a live LLM run pending** | `../Meshing/`, `python/part_tools.py`, section 6.2 |
 | Material library (JSON) | Done 2026-12-21, tested on Linux; **MSVC build pending** | `materials/materials.json`, `include/material_library.h`, `src/material_library.cpp` |
 | `Session` API (one method per tool) | Done | `include/session.h`, `src/session.cpp` |
 | Python module `pyfem3d` | Done | `src/bindings.cpp` (pybind11 v3.0.1, vendored) |
 | JSON dispatcher `ToolRunner` | Done | `python/fem3d_tools.py` |
 | Example: demo plate as 15 tool calls | Done, runs clean | `examples/plate_laser.json` |
 | C++ tests | 57/57 pass (34 core + 12 Session + 4 material library + 7 mesh import) | `tests/*.cpp` (gtest) |
-| Python tests | 27/27 pass (12 tools + 6 agent + 9 meshing) | `tests/python/test_tools.py` (pytest) |
+| Python tests | 39/39 pass (35 here + 4 in `../Meshing/tests`), 2026-12-24 | `tests/python/`, `../Meshing/tests/` (pytest) |
 | Linux build (g++ 11) | Passes | — |
 | Windows build (MSVC 19.44, VS 2022 Community) | Passes, 0 warnings | `build_msvc.bat` |
 | Booklet section on Session/API | Done | booklet link above |
@@ -70,10 +70,10 @@ build_msvc.bat                          ** one-click Windows build + all tests, 
 cmake/mkl.cmake, find_mkl.py             ** optional Intel MKL (PARDISO solver)
 schemas/api.json                        ** the tool schema the LLM sees
 materials/materials.json                ** material data; add materials here (section 6.1)
-python/meshing/part.py                  ** Part: mesher-neutral geometry (named solids and cuts)
-python/meshing/mesher.py                ** Mesher interface, MeshOptions, registry
-python/meshing/gmsh_mesher.py, gmsh_worker.py   ** the Gmsh backend; only the worker imports gmsh
-python/part_tools.py                    ** tools that build and mesh a part
+../Meshing/python/meshing/part.py       ** Part: mesher-neutral geometry (named solids and cuts)
+../Meshing/python/meshing/mesher.py     ** Mesher interface, MeshOptions, registry
+../Meshing/python/meshing/gmsh_mesher.py, gmsh_worker.py   ** the Gmsh backend; only the worker imports gmsh
+python/part_tools.py                    ** tools that build and mesh a part; the only link to ../Meshing
 include/mesh_data.h, src/mesh_data.cpp, src/msh_reader.cpp   ** MeshData -> Mesh, .msh reader
 examples/heat_sink_gmsh.json            ** three solids, a hole, chip power, as tool calls
 tests/test_mesh_data.cpp, tests/python/test_meshing.py   ** 7 gtest and 9 pytest cases
@@ -250,15 +250,19 @@ query_temperature, query_heat_flow, query_energy_balance, export_vtk.
 - `set_material` / `set_material_table` stay for property values the user gives. The prompt forbids invented values.
 - New property (e.g. emissivity, Young's modulus): add it to `Material`, and to `parseMaterial` with its field name.
 
-### 6.2 Meshing (`python/meshing/`, `python/part_tools.py`)
+### 6.2 Meshing (`../Meshing/python/meshing/`, `python/part_tools.py`)
 Path of a mesh: tools (`create_part`, `add_*`, `subtract_*`, `generate_mesh`) -> `PartTools` keeps a `Part` ->
-`Mesher.generate(part, options)` -> `pyfem3d.MeshData` -> `Session.set_mesh` -> `importMesh` (C++) -> `Mesh`.
-- **Replacing Gmsh**: write a `Mesher` subclass that returns `MeshData` (nodes in m, element blocks with the solid's name,
-  VTK node order), `register_mesher("name", factory)`, and use `ToolRunner(mesher="name")`. Tools, schema, prompt and C++
-  stay the same. `BrickMesher` in `tests/python/test_meshing.py` is a complete example in about 20 lines.
+`Mesher.generate(part, options, output)` writes a `.msh` file -> `pyfem3d.read_msh` -> `MeshData` -> `Session.set_mesh` -> `importMesh` (C++) -> `Mesh`.
+- **The file is the only interface** (since 2026-12-24): ASCII `.msh` 4.1, nodes always in m, one physical volume per solid.
+  Meshing does not import `pyfem3d`; the elements, the reader and the mesh checks belong to the solver. Voxel grids do
+  not use Meshing: `VoxelGrid` (C++) builds them in memory.
+- The names of cuts are not in the file. `PartTools` passes the shapes beside it, so another solver that wants the names
+  needs them written as physical surfaces first.
+- **Replacing Gmsh**: write a `Mesher` subclass that writes such a file (rules in `mesher.py`), `register_mesher("name", factory)`, and use `ToolRunner(mesher="name")`. Tools, schema, prompt and C++
+  stay the same. `BrickMesher` in `tests/python/test_meshing.py` is a complete example in about 30 lines.
 - What a backend does NOT do: name the surfaces of cuts, find the exterior, drop unused nodes, check elements. C++ does
   it for every mesher. Cut surfaces are found from the shape (`ShapeSurface`), so their names never depend on the mesher.
-- **Gmsh runs in its own process** (`gmsh_worker.py`), in mm, with a 300 s limit; a crash becomes an error message.
+- **Gmsh runs in its own process** (`gmsh_worker.py`), in mm (scaled to m when it writes the mesh), with a 300 s limit; a crash becomes an error message.
   The worker writes format 4.1 (Gmsh 5 writes 4.2 by default, which `readMsh` does not accept). `load_mesh` lets Gmsh
   convert other versions. The 5.0.0 package is AGPLv3+: check that before distributing it with a product.
 - Order matters as in CAD: a later solid takes the overlap; a cut affects only the solids before it. Touching solids share

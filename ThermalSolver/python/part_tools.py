@@ -1,14 +1,18 @@
 """Tools that build a part from solids and mesh it. One method per tool in schemas/api.json, like Session.
 
-The part (meshing/part.py) lives here; the solver only ever sees finished meshes. subtract_* exist both here and
+This is the only link between the Meshing folder and the solver: a mesher writes a .msh file, and pyfem3d reads it.
+The part (Meshing/python/meshing/part.py) lives here; the solver only ever sees finished meshes. subtract_* exist both here and
 in Session: ToolRunner sends them here while a part is open and to the voxel grid otherwise.
 """
 from __future__ import annotations
 
 import re
+import sys
+import tempfile
 from pathlib import Path
 
-from meshing import Box, CadFile, Cylinder, Mesher, MeshOptions, Part, Sphere, get_mesher
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Meshing" / "python"))
+from meshing import Box, CadFile, Cylinder, Mesher, MeshOptions, Part, Sphere, get_mesher  # noqa: E402
 
 _NEEDS_MESH = "the part has no mesh for its current shape; call generate_mesh first"
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -28,7 +32,7 @@ class PartTools:
     @property
     def mesher(self) -> Mesher:
         if isinstance(self._mesher, str):
-            self._mesher = get_mesher(self._mesher, self._pyfem3d)
+            self._mesher = get_mesher(self._mesher)
         return self._mesher
 
     def close(self) -> None:
@@ -102,9 +106,11 @@ class PartTools:
             raise ValueError("fine_size, fine_min and fine_max go together; give all three or none")
         if fine_size is not None and fine_size >= element_size:
             raise ValueError("fine_size must be smaller than element_size")
-        data = self.mesher.generate(self.part, MeshOptions(
+        options = MeshOptions(
             element_size, quadratic, fine_size, Box(fine_min, fine_max) if fine_size is not None else None,
-            max_nodes=200_000 if self._pyfem3d.has_pardiso() else 60_000))
+            max_nodes=200_000 if self._pyfem3d.has_pardiso() else 60_000)
+        data = self._read_output(lambda output: self.mesher.generate(self.part, options, output))
+        data.source = self.mesher.name
         data.shapes = [self._surface_of(cut) for cut in self.part.cuts()] + [
             self._pyfem3d.ShapeSurface(op.name + "_side", "cylinder_side", op.shape.center, axis="xyz".index(op.shape.axis),
                                        radius=op.shape.radius, length=op.shape.length)
@@ -118,12 +124,20 @@ class PartTools:
             data = self._pyfem3d.read_msh(str(path), scale)
         except ValueError as own:                 # another format or version: the mesher may know it
             try:
-                data = self.mesher.read_file(str(path), scale)
+                data = self._read_output(lambda output: self.mesher.convert(str(path), scale, output))
             except (RuntimeError, ValueError):
                 raise own from None
+            data.source = f"mesh file {Path(path).name}"
         result = self._session.set_mesh(data, keep_conditions=False)
         self.close()
         return result
+
+    def _read_output(self, write):
+        """The MeshData in the .msh file that write(path) makes."""
+        with tempfile.TemporaryDirectory(prefix="fem3d_mesh_") as folder:
+            output = str(Path(folder) / "part.msh")
+            write(output)
+            return self._pyfem3d.read_msh(output)
 
     def _surface_of(self, op):
         """The surface a cut leaves, as geometry, so it does not depend on the mesher."""

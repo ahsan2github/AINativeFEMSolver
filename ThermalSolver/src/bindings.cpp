@@ -62,7 +62,7 @@ PYBIND11_MODULE(pyfem3d, m) {
       FIELD(EnergyBalanceResult, stored) FIELD(EnergyBalanceResult, imbalance) FIELD(EnergyBalanceResult, relative_imbalance);
   py::class_<ExportResult>(m, "ExportResult") FIELD(ExportResult, files);
 
-  // Mesh input, filled by the meshers in python/meshing (see mesh_data.h). Assign whole lists: reading an
+  // Mesh input, normally filled by read_msh from the file of a mesher (see mesh_data.h). Assign whole lists: reading an
   // attribute such as data.nodes gives a copy, so data.nodes.append(...) would change nothing.
   py::class_<CellBlock>(m, "CellBlock")
       .def(py::init([](std::string type, std::string solid, std::vector<Index> nodes) {

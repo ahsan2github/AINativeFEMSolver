@@ -30,10 +30,7 @@ class BrickMesher(Mesher):
     """A complete second mesher: one box-shaped solid, filled with hexahedra."""
     name = "brick"
 
-    def __init__(self, pyfem3d):
-        self._pyfem3d = pyfem3d
-
-    def generate(self, part, options):
+    def generate(self, part, options, output):
         if len(part.operations) != 1 or not isinstance(part.operations[0].shape, Box):
             raise MesherError("the brick mesher can only mesh a single box")
         op = part.operations[0]
@@ -46,7 +43,16 @@ class BrickMesher(Mesher):
 
         corners = ((0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0), (0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))
         ids = [node(i + a, j + b, k + call) for k in range(counts[2]) for j in range(counts[1]) for i in range(counts[0]) for a, b, call in corners]
-        return self._pyfem3d.MeshData(self.name, nodes, [self._pyfem3d.CellBlock("hex8", op.name, ids)])
+        cells = [ids[start:start + 8] for start in range(0, len(ids), 8)]
+        # One volume entity (dimension 3, tag 1) in physical group 1; Gmsh element type 5 is the hexahedron.
+        bounds = " ".join(map(str, (*op.shape.min, *op.shape.max)))
+        lines = ["$MeshFormat", "4.1 0 8", "$EndMeshFormat", "$PhysicalNames", "1", f'3 1 "{op.name}"', "$EndPhysicalNames",
+                 "$Entities", "0 0 0 1", f"1 {bounds} 1 1 0", "$EndEntities",
+                 "$Nodes", f"1 {len(nodes)} 1 {len(nodes)}", f"3 1 0 {len(nodes)}", *(str(tag + 1) for tag in range(len(nodes))),
+                 *(" ".join(map(str, point)) for point in nodes), "$EndNodes",
+                 "$Elements", f"1 {len(cells)} 1 {len(cells)}", f"3 1 5 {len(cells)}",
+                 *(" ".join(map(str, (tag, *(corner + 1 for corner in cell)))) for tag, cell in enumerate(cells, 1)), "$EndElements"]
+        Path(output).write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 register_mesher("brick", BrickMesher)
@@ -195,7 +201,7 @@ gmsh.option.setNumber("Mesh.MshFileVersion", 2.2); gmsh.write({str(tmp_path / 'v
 @needs_gmsh
 def test_gmsh_timeout_is_reported():
     runner = ToolRunner()
-    runner.part = type(runner.part)(runner.session, runner.pyfem3d, GmshMesher(runner.pyfem3d, timeout=0.01))
+    runner.part = type(runner.part)(runner.session, runner.pyfem3d, GmshMesher(timeout=0.01))
     ok(runner.call("create_part"))
     ok(runner.call("add_sphere", {"name": "ball", "center": [0, 0, 0], "radius": 0.01}))
     assert "took longer" in error(runner.call("generate_mesh", {"element_size": 0.005}))

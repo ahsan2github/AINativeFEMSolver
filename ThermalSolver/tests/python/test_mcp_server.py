@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(ROOT.parent / "Meshing" / "python"))
 from meshing.gmsh_mesher import GmshMesher  # noqa: E402
 
 META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",

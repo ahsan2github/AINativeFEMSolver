@@ -1,5 +1,5 @@
-# Allowed directions:  QtGui -> AppCore, QtGui -> PartViewer.  AppCore, PartViewer and ThermalSolver know nothing
-# about Qt or about each other.
+# Allowed directions:  QtGui -> AppCore, QtGui -> PartViewer, ThermalSolver -> Meshing (one file: part_tools.py).
+# AppCore, PartViewer, ThermalSolver and Meshing know nothing about Qt; Meshing knows nothing about the others.
 function(forbid folder pattern why)
     file(GLOB_RECURSE files "${ROOT}/${folder}/*.h" "${ROOT}/${folder}/*.cpp" "${ROOT}/${folder}/*.py")
     foreach(f ${files})
@@ -16,6 +16,8 @@ endfunction()
 set(qt "^[ \t]*(#[ \t]*include[ \t]*[<\"]Q[A-Za-z]|import +Py(Qt|Side)|from +Py(Qt|Side)|Q_OBJECT)")
 forbid(AppCore "${qt}" "Qt is not allowed here")
 forbid(ThermalSolver "${qt}" "Qt is not allowed here")
+forbid(Meshing "${qt}" "Qt is not allowed here")
+forbid(Meshing "^[ \t]*(import|from) +(pyfem3d|fem3d_tools|part_tools|mcp_server|agent)" "Meshing hands over .msh files and must not know the solver")
 forbid(ThermalSolver "#[ \t]*include[ \t]*[<\"]workbench/" "the solver must not depend on the application")
 forbid(AppCore "#[ \t]*include[ \t]*[<\"](session|heat_solver|problem|mesh|assembler)\\.h" "use the solver through MCP")
 forbid(QtGui "#[ \t]*include[ \t]*[<\"](session|heat_solver|problem|mesh|assembler)\\.h" "use the solver through AppCore")

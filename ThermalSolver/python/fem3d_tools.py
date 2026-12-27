@@ -109,7 +109,7 @@ def _describe_validation_error(err: jsonschema.ValidationError) -> str:
 class ToolRunner:
     def __init__(self, schema_path: str | Path = SCHEMA_PATH, materials_path: str | Path = MATERIALS_PATH,
                  mesher="gmsh"):
-        """mesher: a name registered in python/meshing, or a Mesher object."""
+        """mesher: a name registered in Meshing/python/meshing, or a Mesher object."""
         self.pyfem3d = _import_pyfem3d()
         with open(schema_path, encoding="utf-8") as file:
             self.schema = json.load(file)
