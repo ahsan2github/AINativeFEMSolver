@@ -50,7 +50,8 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
   Not in it: Qt (`C:\Qt`), pybind11 (`ThermalSolver/thirdparty`), Python packages (pip).
 - GUI, AppCore, PartViewer alone: `QtGui\build_gui.bat` (builds and tests, output in `FEM3D-build\gui_msvc`)
 - Solver C++ and all else: `cmake --build FEM3D-build --config Release --parallel` (only the solver: `--target pyfem3d fem3d_tests`), then `ctest --test-dir FEM3D-build -C Release`
-- Zip for other computers: `cmake/package.cmake`, `packaging/make_python.py`; command in `how-to-build.md`. The app finds its files with
+- Zip for other computers: `cmake/package.cmake`, `packaging/make_python.py`, tested by `packaging/test_zip.py`;
+  commands in `how-to-build.md`. The app finds its files with
   `findProjectRoot()` in `solver_service.cpp` (the folder above the program that has the solver); no path is compiled in.
 - Python: in `ThermalSolver`, `python -m pytest -q -p no:cacheprovider tests/python ../Meshing/tests` with
   `C:\Users\ahsan\AppData\Local\Python\pythoncore-3.15-64\python.exe`

@@ -99,6 +99,7 @@ jobs:
           key: ${{ steps.used.outputs.key }}
 
       - name: Build
+        id: build
         run: cmake --build FEM3D-build --config Release --parallel
 
       # GitHub's machines have no graphics card, and Windows alone has only OpenGL 1.1. Qt brings a software OpenGL;
@@ -115,6 +116,19 @@ jobs:
       - name: Python tests
         if: ${{ !cancelled() && steps.used.conclusion == 'success' }}
         run: '& "${{ steps.python.outputs.python-path }}" -m pytest -q -p no:cacheprovider ThermalSolver/tests/python Meshing/tests'
+
+      # The zip for other computers is only tested here, not offered for download.
+      - name: Make the zip
+        id: zip
+        if: ${{ !cancelled() && steps.build.conclusion == 'success' }}
+        run: '& "C:\Program Files\CMake\bin\cpack.exe" --config FEM3D-build/CPackConfig.cmake -C Release -B FEM3D-build/package'
+
+      - name: Test the zip
+        if: ${{ !cancelled() && steps.zip.conclusion == 'success' }}
+        run: >
+          & "${{ steps.python.outputs.python-path }}" packaging/test_zip.py
+          (Get-Item FEM3D-build/package/*.zip).FullName FEM3D-build/QtGui/Release
+          --opengl C:\Qt\6.12.1\msvc2022_64\bin\opengl32sw.dll --pictures "$env:SHOTS\zip"
 
       - name: Keep pictures of the window if something failed
         if: failure()
