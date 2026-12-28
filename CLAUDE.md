@@ -40,7 +40,7 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 - AppCore is single-threaded and must never block; use callbacks. Decisions belong there, not in QML.
 - Do not build inside `QtGui/` (reason in `Notes.md`, section 4).
 - Ask before committing.
-- `how-to-build.md`, `FEM3D Architecture.html` and `FEM3D Design Patterns.html` are the user's own local files: keep them up to date,
+- `Notes.md`, `how-to-build.md`, `FEM3D Architecture.html` and `FEM3D Design Patterns.html` are the user's own local files: keep them up to date,
   but never add them to git (they are in `.gitignore`).
 
 ## Build and test (run only what the change affects)
