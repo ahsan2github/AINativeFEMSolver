@@ -1,5 +1,6 @@
 #include "settingsviewmodel.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 
@@ -74,7 +75,11 @@ int SettingsViewModel::contextSize() const { return m_settings.value("llm/contex
 void SettingsViewModel::setContextSize(int tokens) { store("llm/contextSize", tokens); }
 bool SettingsViewModel::thinking() const { return m_settings.value("llm/thinking", true).toBool(); }
 void SettingsViewModel::setThinking(bool on) { store("llm/thinking", on); }
-QString SettingsViewModel::solverRoot() const { return m_settings.value("solver/root", QStringLiteral(FEM3D_ROOT)).toString(); }
+QString SettingsViewModel::solverRoot() const
+{
+    return QString::fromStdString(findProjectRoot(m_settings.value("solver/root").toString().toStdString(),
+                                                  QCoreApplication::applicationDirPath().toStdString()));
+}
 void SettingsViewModel::setSolverRoot(const QString &path) { store("solver/root", path); }
 QString SettingsViewModel::python() const { return m_settings.value("solver/python").toString(); }
 void SettingsViewModel::setPython(const QString &path) { store("solver/python", path); }

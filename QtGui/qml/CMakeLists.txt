@@ -33,6 +33,3 @@ qt_add_qml_module(fem3d_ui
 )
 target_include_directories(fem3d_ui PUBLIC ../src/viewmodels ../src/view)
 target_link_libraries(fem3d_ui PUBLIC FEM3D::AppCore FEM3D::PartViewer Qt6::Quick Qt6::OpenGL)
-
-get_filename_component(FEM3D_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-target_compile_definitions(fem3d_ui PRIVATE FEM3D_ROOT="${FEM3D_ROOT}")     # default; can be changed in the settings

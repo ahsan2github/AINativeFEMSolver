@@ -1,5 +1,6 @@
 // Tests of the core with a fake platform: no Qt, no processes, no network.
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -262,6 +263,32 @@ static void testMenusMatchTheSolver() {
   CHECK((labels == std::vector<std::string>{"Settings", "Geometry", "Meshing", "Thermal Analysis", "Structural Analysis", "Distortion Compensation"}));
 }
 
+// The unpacked zip must use its own solver and Python, wherever it is; a developer's build uses the source folder.
+static void testProjectRoot() {
+  namespace fs = std::filesystem;
+  const fs::path folder = fs::temp_directory_path() / "fem3d root test";
+  const auto addFile = [](const fs::path& path, const char* text = "") {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path) << text;
+  };
+  fs::remove_all(folder);
+  addFile(folder / "zip/ThermalSolver/python/mcp_server.py");
+  addFile(folder / "zip/python/python.exe");
+  addFile(folder / "source/ThermalSolver/python/mcp_server.py");
+  addFile(folder / "source/FEM3D-build/CMakeCache.txt", "_Python_EXECUTABLE:INTERNAL=C:/py/python.exe\n");
+  const std::string zip = (folder / "zip").generic_u8string(), source = (folder / "source").generic_u8string();
+  const std::string gone = (folder / "gone").generic_u8string();
+  CHECK(findProjectRoot("", zip + "/bin") == zip);
+  CHECK(findProjectRoot(gone, zip + "/bin") == zip);                  // the stored folder was deleted
+  CHECK(findProjectRoot(source, zip + "/bin") == source);             // chosen in the settings
+  CHECK(findProjectRoot("", source + "/FEM3D-build/QtGui/Release") == source);
+  CHECK(findProjectRoot(gone, folder.generic_u8string()) == gone);
+  CHECK(solverServer(zip).m_program == zip + "/python/python.exe");
+  CHECK(solverServer(zip, "C:/mine/python.exe").m_program == "C:/mine/python.exe");
+  CHECK(solverServer(source).m_program == "C:/py/python.exe");
+  fs::remove_all(folder);
+}
+
 int main() {
   testSolverService(false);
   testSolverService(true);
@@ -270,6 +297,7 @@ int main() {
   testAgent();
   testForm();
   testMenusMatchTheSolver();
+  testProjectRoot();
   std::cout << (failures ? "FAILED\n" : "all core tests passed\n");
   return failures != 0;
 }

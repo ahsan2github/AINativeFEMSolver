@@ -7,6 +7,8 @@
 namespace workbench {
 namespace {
 
+constexpr const char* kServerScript = "ThermalSolver/python/mcp_server.py";
+
 bool isInternal(const std::string& tool) { return tool == "new_model" || tool == "delete_model" || tool == "export_geometry"; }
 
 Json surfaceNames(const Json& model) {
@@ -200,17 +202,34 @@ ToolDefinition SolverService::tool(const std::string& name) const {
   return {};
 }
 
+std::string findProjectRoot(const std::string& stored, const std::string& programFolder) {
+  const auto hasSolver = [](const std::filesystem::path& folder) {
+    std::error_code error;
+    return std::filesystem::exists(folder / kServerScript, error);
+  };
+  if (!stored.empty() && hasSolver(std::filesystem::u8path(stored))) return stored;
+  std::filesystem::path folder = std::filesystem::u8path(programFolder);
+  while (folder.has_relative_path()) {
+    folder = folder.parent_path();
+    if (hasSolver(folder)) return folder.generic_u8string();
+  }
+  return stored;
+}
+
 ProcessSpec solverServer(const std::string& root, const std::string& python) {
   const std::filesystem::path base = std::filesystem::u8path(root);
   ProcessSpec spec;
   spec.m_program = python;
+  std::error_code error;
+  const std::filesystem::path packagedPython = base / "python/python.exe";
+  if (python.empty() && std::filesystem::exists(packagedPython, error)) spec.m_program = packagedPython.generic_u8string();
   std::ifstream cache(base / "FEM3D-build/CMakeCache.txt");
   for (std::string line; spec.m_program.empty() && std::getline(cache, line);)
     for (const char* key : {"Python_EXECUTABLE:", "_Python_EXECUTABLE:"})
       if (line.rfind(key, 0) == 0) spec.m_program = line.substr(line.find('=') + 1);
   while (!spec.m_program.empty() && spec.m_program.back() == '\r') spec.m_program.pop_back();
   if (spec.m_program.empty()) spec.m_program = "python";
-  spec.m_arguments = {(base / "ThermalSolver/python/mcp_server.py").generic_u8string()};
+  spec.m_arguments = {(base / kServerScript).generic_u8string()};
   spec.m_workingDirectory = (base / "ThermalSolver").generic_u8string();   // relative export paths start here
   return spec;
 }
