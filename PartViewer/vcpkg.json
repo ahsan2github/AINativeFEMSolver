@@ -1,7 +1,0 @@
-{
-  "name": "fem3d-partviewer",
-  "version": "1.0.0",
-  "dependencies": ["opencascade"],
-  "builtin-baseline": "93b43bed9b476f9a4d0b49137cb3f419073f2dfe",
-  "overrides": [{"name": "opencascade", "version": "8.0.1", "port-version": 1}]
-}

@@ -1,0 +1,4 @@
+# Python packages for the solver server, the mesher and the tests. The same versions run on GitHub.
+gmsh==5.0.0
+jsonschema==4.26.0
+pytest==9.2.0

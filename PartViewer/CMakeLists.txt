@@ -1,12 +1,12 @@
 # The 3D view of a part: OCCT behind a small interface, no Qt. Needs MSVC, like the solver. On its own:
 #   cmake -S PartViewer -B <folder> -G "Visual Studio 17 2022" -A x64, build with --config Release, ctest -C Release
 cmake_minimum_required(VERSION 3.21)
+include("${CMAKE_CURRENT_LIST_DIR}/../cmake/vcpkg.cmake")
 project(FEM3DPartViewer VERSION 1.0 LANGUAGES CXX)
 
-# OCCT comes from vcpkg.json; install_occt.bat puts it here. Release only: do not build this module as Debug.
-set(FEM3D_VCPKG "${CMAKE_CURRENT_SOURCE_DIR}/../FEM3D-build/vcpkg_installed/x64-windows-release" CACHE PATH "Installed vcpkg packages")
-list(APPEND CMAKE_PREFIX_PATH "${FEM3D_VCPKG}")
-find_package(OpenCASCADE 8.0.1 EXACT CONFIG REQUIRED)     # as in vcpkg.json
+# OCCT comes from vcpkg.json in the project root, Release only: Debug builds need the Release C++ runtime.
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+find_package(OpenCASCADE 8.0.1 EXACT CONFIG REQUIRED)
 
 add_library(fem3d_partviewer STATIC src/part_viewer.cpp src/surface_mesh.cpp)
 add_library(FEM3D::PartViewer ALIAS fem3d_partviewer)
@@ -26,7 +26,7 @@ if(FEM3D_PARTVIEWER_TESTS)
     target_compile_options(partviewer_tests PRIVATE /utf-8 /wd4996)
     set_target_properties(partviewer_tests PROPERTIES AUTOMOC OFF)
     add_test(NAME partviewer COMMAND partviewer_tests)
-    set_tests_properties(partviewer PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${FEM3D_VCPKG}/bin")
+    set_tests_properties(partviewer PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${FEM3D_PACKAGES}/bin")
 endif()
 
 # partviewer.dll and everything it needs, in one folder, for a GUI built with another compiler (see bridge/partviewer_c.h).
@@ -37,7 +37,7 @@ if(FEM3D_PARTVIEWER_BRIDGE)
     target_link_libraries(partviewer PRIVATE fem3d_partviewer)
     set_target_properties(partviewer PROPERTIES AUTOMOC OFF RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bridge/$<0:>"
                           ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/bridge/$<0:>")
-    file(GLOB fonts "${FEM3D_VCPKG}/bin/*.dll")            # used by OCCT's own DLLs
+    file(GLOB fonts "${FEM3D_PACKAGES}/bin/*.dll")            # used by OCCT's own DLLs
     list(FILTER fonts EXCLUDE REGEX "/TK[^/]*$")
     add_custom_command(TARGET partviewer POST_BUILD
         COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_RUNTIME_DLLS:partviewer> ${fonts} "${CMAKE_CURRENT_BINARY_DIR}/bridge"

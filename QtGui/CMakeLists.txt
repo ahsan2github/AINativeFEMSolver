@@ -1,5 +1,6 @@
 # The Qt application. Everything that is not Qt lives in ../AppCore and ../ThermalSolver.
 cmake_minimum_required(VERSION 3.21)
+include("${CMAKE_CURRENT_LIST_DIR}/../cmake/vcpkg.cmake")
 project(FEM3DWorkbench VERSION 1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
@@ -55,7 +56,7 @@ if(MSVC)
     if(FEM3D_GUI_TESTS)
         list(APPEND programs $<TARGET_FILE:tst_workbench>)
     endif()
-    file(GLOB occt_needs "${FEM3D_VCPKG}/bin/*.dll")        # used by OCCT's own DLLs
+    file(GLOB occt_needs "${FEM3D_PACKAGES}/bin/*.dll")        # used by OCCT's own DLLs
     list(FILTER occt_needs EXCLUDE REGEX "/TK[^/]*$")
     set(stamp "${CMAKE_CURRENT_BINARY_DIR}/deployed_$<CONFIG>.stamp")
     set(folder $<TARGET_FILE_DIR:fem3d_workbench>)          # Visual Studio has one folder per configuration

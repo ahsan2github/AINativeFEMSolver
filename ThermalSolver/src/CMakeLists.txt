@@ -40,9 +40,9 @@ target_include_directories(fem3d ${FEM3D_SCOPE}
 
 target_link_libraries(fem3d ${FEM3D_SCOPE} Eigen3::Eigen)
 
-# nlohmann/json (header-only, vendored) reads the material library; only material_library.cpp uses it.
+# nlohmann/json (header-only) reads the material library; only material_library.cpp uses it.
 if(FEM3D_SOURCES)
-    target_include_directories(fem3d PRIVATE "${PROJECT_SOURCE_DIR}/thirdparty")
+    target_link_libraries(fem3d PRIVATE nlohmann_json::nlohmann_json)
 endif()
 
 if(TARGET fem3d_mkl AND FEM3D_SOURCES)

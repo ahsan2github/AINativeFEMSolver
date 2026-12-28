@@ -18,11 +18,11 @@ if not defined VSPATH (
     exit /b 1
 )
 call "%VSPATH%\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1
-set "PATH=%QT_TOOLS%\CMake_64\bin;%QT_TOOLS%\Ninja;%PATH%"
+rem The same CMake as in how-to-build.md, not the one of Qt: vcpkg builds all libraries again for another CMake version.
+set "PATH=%ProgramFiles%\CMake\bin;%QT_TOOLS%\Ninja;%PATH%"
 rem Outside the source folder, like the solver. Programs built inside QtGui would inherit its Low integrity label.
 set "BUILD=%~dp0..\FEM3D-build\gui_msvc"
-rem The 3D view needs OCCT, which is built once.
-if not exist "%~dp0..\FEM3D-build\vcpkg_installed\x64-windows-release\share\opencascade" call "%~dp0..\PartViewer\install_occt.bat" || exit /b 1
+rem CMake also installs the libraries of ..\vcpkg.json. The first time this builds OCCT, which is slow.
 cmake -S "%~dp0." -B "%BUILD%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="%QT_DIR%" -DCMAKE_CXX_COMPILER=cl || exit /b 1
 cmake --build "%BUILD%" || exit /b 1
 ctest --test-dir "%BUILD%" --output-on-failure || exit /b 1

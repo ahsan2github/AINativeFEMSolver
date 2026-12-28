@@ -93,7 +93,7 @@ tests/python/test_tools.py              ** 8 pytest cases for the JSON layer
 src/main.cpp                            C++ demo (same plate problem), writes output/plate_####.vtu
 include/*.h, src/*.cpp (others)         core solver (section 5)
 tests/test_element.cpp, test_steady.cpp, test_transient.cpp, test_helpers.h   core tests
-thirdparty/eigen, googletest, pybind11, nlohmann (json 3.12.0)   vendored dependencies
+thirdparty/pybind11                     vendored; Eigen, GoogleTest and nlohmann/json come from ../vcpkg.json (elsewhere: find_package)
 ```
 
 ## 4. Build and run

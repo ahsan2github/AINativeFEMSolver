@@ -1,0 +1,126 @@
+# Builds everything and runs all tests on GitHub, with the same steps as how-to-build.md.
+# OCCT takes long to compile, so finished libraries are kept in GitHub's cache (steps "Restore" and "Save libraries").
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  windows:
+    runs-on: windows-2022               # has Visual Studio 2022 with vcpkg; newer images have another Visual Studio
+    timeout-minutes: 120
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: C:\vcpkg_cache        # finished libraries as zip files, about 220 MB
+      VCPKG_INSTALLED: C:/vcpkg_installed               # short: in the workspace, OCCT's build paths exceed 260 characters
+      SHOTS: ${{ github.workspace }}\FEM3D-build\shots
+    steps:
+      - uses: actions/checkout@v7
+
+      # The newest release of aqtinstall (3.3.0) cannot install Qt 6.11 or later on Windows, so a later commit is used.
+      - name: Install Qt in C:\Qt
+        uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06      # v4.5.0
+        with:
+          dir: C:\
+          version: 6.12.1
+          arch: win64_msvc2022_64
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+          cache: true
+          set-env: false
+
+      - name: Install Python
+        id: python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install Python packages
+        run: '& "${{ steps.python.outputs.python-path }}" -m pip install -r requirements.txt'
+
+      - name: Read machine version
+        id: machine
+        run: |
+          New-Item -ItemType Directory -Force $env:VCPKG_DEFAULT_BINARY_CACHE, $env:SHOTS | Out-Null
+          "version=$env:ImageVersion" >> $env:GITHUB_OUTPUT
+
+      # The first key never exists. The newest cache of this machine version is taken, else the newest of any.
+      - name: Restore libraries
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: C:\vcpkg_cache
+          key: vcpkg-${{ steps.machine.outputs.version }}-none
+          restore-keys: |
+            vcpkg-${{ steps.machine.outputs.version }}-
+            vcpkg-
+
+      - name: Configure (compiles libraries that are not in the cache)
+        run: >
+          cmake -S . -B FEM3D-build -G "Visual Studio 17 2022" -A x64
+          "-DPython_EXECUTABLE=$('${{ steps.python.outputs.python-path }}'.Replace('\', '/'))"
+          "-DVCPKG_INSTALLED_DIR=$env:VCPKG_INSTALLED"
+          "-DVCPKG_INSTALL_OPTIONS=--clean-after-build"
+
+      # vcpkg names each zip file after a fingerprint of the library's sources, compiler, CMake and so on. The key is made
+      # from the fingerprints in use, so a new cache is saved exactly when a library was compiled again.
+      - name: Find used libraries
+        id: used
+        if: ${{ !cancelled() && steps.restore.conclusion == 'success' }}
+        run: |
+          $used = @(Get-ChildItem "$env:VCPKG_INSTALLED/x64-windows-fem3d/share/*/vcpkg_abi_info.txt" -ErrorAction Ignore |
+            ForEach-Object { (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower() } | Sort-Object)
+          if (-not $used) { "No libraries installed"; exit 0 }
+          Get-ChildItem $env:VCPKG_DEFAULT_BINARY_CACHE -Recurse -Filter *.zip |
+            Where-Object { $_.BaseName -notin $used } | Remove-Item
+          $all = [IO.MemoryStream]::new([Text.Encoding]::ASCII.GetBytes($used -join ' '))
+          $hash = (Get-FileHash -InputStream $all -Algorithm SHA256).Hash.Substring(0, 16).ToLower()
+          "$($used.Count) libraries, key $hash"
+          "key=vcpkg-${{ steps.machine.outputs.version }}-$hash" >> $env:GITHUB_OUTPUT
+
+      # Before building and testing, so that a failing test does not lose the compiled OCCT.
+      - name: Save libraries
+        if: ${{ !cancelled() && steps.used.outputs.key && steps.used.outputs.key != steps.restore.outputs.cache-matched-key }}
+        uses: actions/cache/save@v6
+        with:
+          path: C:\vcpkg_cache
+          key: ${{ steps.used.outputs.key }}
+
+      - name: Build
+        run: cmake --build FEM3D-build --config Release --parallel
+
+      # GitHub's machines have no graphics card, and Windows alone has only OpenGL 1.1. Qt brings a software OpenGL;
+      # under this name, next to the programs, the 3D view uses it.
+      - name: Use software OpenGL
+        run: Copy-Item C:\Qt\6.12.1\msvc2022_64\bin\opengl32sw.dll FEM3D-build\QtGui\Release\opengl32.dll
+
+      - name: C++ and GUI tests
+        env:
+          PARTVIEWER_SHOTS: ${{ env.SHOTS }}
+          FEM3D_TEST_SHOTS: ${{ env.SHOTS }}
+        run: ctest --test-dir FEM3D-build -C Release --output-on-failure
+
+      - name: Python tests
+        if: ${{ !cancelled() && steps.used.conclusion == 'success' }}
+        run: '& "${{ steps.python.outputs.python-path }}" -m pytest -q -p no:cacheprovider ThermalSolver/tests/python Meshing/tests'
+
+      - name: Keep pictures of the window if something failed
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-pictures
+          path: ${{ env.SHOTS }}
+          if-no-files-found: ignore
+          retention-days: 7

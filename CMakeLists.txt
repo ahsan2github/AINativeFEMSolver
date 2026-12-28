@@ -2,6 +2,20 @@
 #   cmake -S . -B FEM3D-build -G "Visual Studio 17 2022" -A x64 -DPython_EXECUTABLE=<python.exe>
 # Each part still builds on its own from its own folder. QtGui/build_gui.bat does that for the GUI, with Ninja.
 cmake_minimum_required(VERSION 3.21)
+
+# Decided before project(), because project() installs the libraries: without the GUI, OCCT is not needed.
+option(FEM3D_GUI "Add the workbench (needs Qt)" ON)
+set(FEM3D_QT "C:/Qt/6.12.1/msvc2022_64" CACHE PATH "Qt kit for MSVC")
+set(with_gui ${FEM3D_GUI})
+if(FEM3D_GUI AND NOT EXISTS "${FEM3D_QT}/bin/Qt6Core.dll")
+    message(WARNING "The GUI is left out: no Qt in ${FEM3D_QT}. Set FEM3D_QT.")
+    set(with_gui OFF)
+endif()
+if(NOT with_gui)
+    set(VCPKG_MANIFEST_NO_DEFAULT_FEATURES ON)
+endif()
+
+include(cmake/vcpkg.cmake)
 project(FEM3D VERSION 1.0 LANGUAGES CXX)
 
 if(NOT MSVC)
@@ -31,12 +45,16 @@ function(fem3d_python_project target folder)
     fem3d_folder(${folder} ${target})
 endfunction()
 
+# The libraries exist only as Release (cmake/triplets). Debug builds therefore use the Release C++ runtime and the Release
+# Qt: no optimisation and full debug information, but no mix of two C++ runtimes in one process.
+set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Release RelWithDebInfo "")
+
 # ---------------------------------------------------------------------------
 # Solver
 # ---------------------------------------------------------------------------
 add_subdirectory(ThermalSolver)
 fem3d_folder(ThermalSolver fem3d pyfem3d fem3d_exe fem3d_tests)
-fem3d_folder(thirdparty gtest gtest_main gmock gmock_main)
 if(TARGET pyfem3d)      # where fem3d_tools.py looks for it
     set_target_properties(pyfem3d PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/src")
 endif()
@@ -46,21 +64,10 @@ fem3d_python_project(solver_python ThermalSolver
 fem3d_python_project(meshing_python Meshing "${CMAKE_CURRENT_SOURCE_DIR}/Meshing/*.py")
 
 # ---------------------------------------------------------------------------
-# GUI, with AppCore and PartViewer. Skipped if Qt or OCCT is not installed.
+# GUI, with AppCore and PartViewer
 # ---------------------------------------------------------------------------
-option(FEM3D_GUI "Add the workbench (needs Qt and OCCT)" ON)
-set(FEM3D_QT "C:/Qt/6.12.1/msvc2022_64" CACHE PATH "Qt kit for MSVC")
-set(occt "${CMAKE_CURRENT_SOURCE_DIR}/FEM3D-build/vcpkg_installed/x64-windows-release")
-if(FEM3D_GUI AND NOT EXISTS "${FEM3D_QT}/bin/Qt6Core.dll")
-    message(WARNING "The GUI is left out: no Qt in ${FEM3D_QT}. Set FEM3D_QT.")
-elseif(FEM3D_GUI AND NOT EXISTS "${occt}/share/opencascade")
-    message(WARNING "The GUI is left out: OCCT is missing. Run PartViewer/install_occt.bat.")
-elseif(FEM3D_GUI)
+if(with_gui)
     list(APPEND CMAKE_PREFIX_PATH "${FEM3D_QT}")
-    # OCCT exists only as Release. Debug builds of the GUI parts therefore use the Release runtime and the Release Qt:
-    # no optimisation and full debug information, but no mix of two C++ runtimes in one process.
-    set(CMAKE_MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
-    set(CMAKE_MAP_IMPORTED_CONFIG_DEBUG Release RelWithDebInfo "")
     add_compile_definitions($<$<CONFIG:Debug>:QT_NO_DEBUG>)
     add_subdirectory(QtGui)
 
@@ -70,7 +77,7 @@ elseif(FEM3D_GUI)
     # F5 builds only the started program, not the deploy project that copies the DLLs.
     foreach(target fem3d_workbench tst_workbench partviewer_tests)
         if(TARGET ${target})
-            set_target_properties(${target} PROPERTIES VS_DEBUGGER_ENVIRONMENT "PATH=${FEM3D_QT}/bin;${occt}/bin;%PATH%")
+            set_target_properties(${target} PROPERTIES VS_DEBUGGER_ENVIRONMENT "PATH=${FEM3D_QT}/bin;${FEM3D_PACKAGES}/bin;%PATH%")
         endif()
     endforeach()
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT fem3d_workbench)

@@ -44,10 +44,13 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 ## Build and test (run only what the change affects)
 - Everything in one solution, `FEM3D-build\FEM3D.sln`, from the top-level `CMakeLists.txt`: commands in `how-to-build.md`.
   `FEM3D-build` may be empty; keep `vcpkg_installed` (OCCT, slow to build) when cleaning it.
+- C++ libraries: `vcpkg.json` in the root (Eigen, GoogleTest, nlohmann/json, OCCT), installed by CMake through `cmake/vcpkg.cmake`.
+  Not in it: Qt (`C:\Qt`), pybind11 (`ThermalSolver/thirdparty`), Python packages (pip).
 - GUI, AppCore, PartViewer alone: `QtGui\build_gui.bat` (builds and tests, output in `FEM3D-build\gui_msvc`)
 - Solver C++ and all else: `cmake --build FEM3D-build --config Release --parallel` (only the solver: `--target pyfem3d fem3d_tests`), then `ctest --test-dir FEM3D-build -C Release`
 - Python: in `ThermalSolver`, `python -m pytest -q -p no:cacheprovider tests/python ../Meshing/tests` with
   `C:\Users\ahsan\AppData\Local\Python\pythoncore-3.15-64\python.exe`
+- GitHub: `.github/workflows/build.yml` builds and tests on `windows-2022`, with cached OCCT ("GitHub" in `how-to-build.md`).
 - Close the workbench before building: a running program locks its files.
 
 When a change makes this map or the architecture page wrong, update them in the same task.

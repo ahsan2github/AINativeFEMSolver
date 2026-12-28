@@ -1,10 +1,10 @@
 # The application core: plain C++17, no Qt. It can be built and tested on its own:
 #   cmake -S AppCore -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.21)
+include("${CMAKE_CURRENT_LIST_DIR}/../cmake/vcpkg.cmake")
 project(FEM3DAppCore VERSION 1.0 LANGUAGES CXX)
 
-# nlohmann/json is vendored with the solver. This is the only thing the core shares with that folder.
-set(FEM3D_JSON_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../ThermalSolver/thirdparty" CACHE PATH "Folder that contains nlohmann/json.hpp")
+find_package(nlohmann_json CONFIG REQUIRED)     # from vcpkg.json in the project root
 
 add_library(fem3d_appcore STATIC
     src/agent.cpp
@@ -18,7 +18,7 @@ add_library(fem3d_appcore STATIC
 add_library(FEM3D::AppCore ALIAS fem3d_appcore)
 target_compile_features(fem3d_appcore PUBLIC cxx_std_17)
 target_include_directories(fem3d_appcore PUBLIC include)
-target_include_directories(fem3d_appcore SYSTEM PUBLIC "${FEM3D_JSON_INCLUDE}")
+target_link_libraries(fem3d_appcore PUBLIC nlohmann_json::nlohmann_json)
 # The core must not become a Qt library by accident when a Qt project adds it.
 set_target_properties(fem3d_appcore PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF CXX_EXTENSIONS OFF)
 if(MSVC)
