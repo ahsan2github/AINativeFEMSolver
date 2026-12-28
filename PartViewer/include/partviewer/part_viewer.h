@@ -9,7 +9,7 @@
 namespace partviewer {
 
 struct Color {
-  double r = 0, g = 0, b = 0;                     // sRGB, 0 to 1
+  double m_r = 0, m_g = 0, m_b = 0;               // sRGB, 0 to 1
 };
 
 class PartViewer {
@@ -36,7 +36,7 @@ public:
 
 private:
   struct Impl;
-  std::unique_ptr<Impl> impl_;
+  std::unique_ptr<Impl> m_impl;
 };
 
 }  // namespace partviewer

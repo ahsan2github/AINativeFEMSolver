@@ -80,29 +80,29 @@ std::string readableName(const std::string& identifier) {
 
 std::vector<FormField> formFields(const ToolDefinition& tool) {
   std::vector<FormField> fields;
-  const Json required = tool.inputSchema.value("required", Json::array());
-  const Json properties = tool.inputSchema.value("properties", Json::object());
+  const Json required = tool.m_inputSchema.value("required", Json::array());
+  const Json properties = tool.m_inputSchema.value("properties", Json::object());
   for (const auto& [name, property] : properties.items()) {
     FormField field;
-    field.name = name;
-    field.label = readableName(name);
-    field.description = property.value("description", std::string());
-    for (const Json& entry : required) field.required = field.required || entry == name;
+    field.m_name = name;
+    field.m_label = readableName(name);
+    field.m_description = property.value("description", std::string());
+    for (const Json& entry : required) field.m_required = field.m_required || entry == name;
     const std::string type = property.value("type", std::string("string"));
-    if (type == "number") field.kind = FieldKind::Number;
-    else if (type == "integer") field.kind = FieldKind::Integer;
-    else if (type == "boolean") field.kind = FieldKind::Boolean;
+    if (type == "number") field.m_kind = FieldKind::Number;
+    else if (type == "integer") field.m_kind = FieldKind::Integer;
+    else if (type == "boolean") field.m_kind = FieldKind::Boolean;
     else if (type == "array") {
-      field.kind = FieldKind::NumberList;
-      if (property.contains("minItems") && property.contains("maxItems") && property["minItems"] == property["maxItems"]) field.count = property["minItems"].get<int>();
+      field.m_kind = FieldKind::NumberList;
+      if (property.contains("minItems") && property.contains("maxItems") && property["minItems"] == property["maxItems"]) field.m_count = property["minItems"].get<int>();
     }
     if (property.contains("enum")) {
-      field.kind = FieldKind::Choice;
-      for (const Json& choice : property["enum"]) field.choices.push_back(scalarText(choice));
+      field.m_kind = FieldKind::Choice;
+      for (const Json& choice : property["enum"]) field.m_choices.push_back(scalarText(choice));
     }
     if (property.contains("default")) {
       const Json& value = property["default"];
-      field.defaultText = value.is_boolean() ? (value.get<bool>() ? "true" : "false") : value.is_array() ? inlineText(value) : scalarText(value);
+      field.m_defaultText = value.is_boolean() ? (value.get<bool>() ? "true" : "false") : value.is_array() ? inlineText(value) : scalarText(value);
     }
     fields.push_back(std::move(field));
   }
@@ -112,34 +112,34 @@ std::vector<FormField> formFields(const ToolDefinition& tool) {
 FormResult readForm(const std::vector<FormField>& fields, const std::map<std::string, std::string>& text) {
   FormResult result;
   for (const FormField& field : fields) {
-    const auto it = text.find(field.name);
+    const auto it = text.find(field.m_name);
     const std::string input = it == text.end() ? std::string() : trimmed(it->second);
     if (input.empty()) {
-      if (field.required) result.errors[field.name] = "Required";
+      if (field.m_required) result.m_errors[field.m_name] = "Required";
       continue;                           // optional and empty: the solver uses its default
     }
-    switch (field.kind) {
+    switch (field.m_kind) {
       case FieldKind::Text:
       case FieldKind::Choice:
-        result.arguments[field.name] = input;
+        result.m_arguments[field.m_name] = input;
         break;
       case FieldKind::Boolean:
-        result.arguments[field.name] = input == "true";
+        result.m_arguments[field.m_name] = input == "true";
         break;
       case FieldKind::Number:
-        if (const auto number = parse<double>(input)) result.arguments[field.name] = *number;
-        else result.errors[field.name] = "Enter a number, for example 0.005";
+        if (const auto number = parse<double>(input)) result.m_arguments[field.m_name] = *number;
+        else result.m_errors[field.m_name] = "Enter a number, for example 0.005";
         break;
       case FieldKind::Integer:
-        if (const auto number = parse<long long>(input)) result.arguments[field.name] = *number;
-        else result.errors[field.name] = "Enter a whole number";
+        if (const auto number = parse<long long>(input)) result.m_arguments[field.m_name] = *number;
+        else result.m_errors[field.m_name] = "Enter a whole number";
         break;
       case FieldKind::NumberList: {
         const auto numbers = parseList(input);
-        if (!numbers || numbers->empty()) result.errors[field.name] = "Enter numbers separated by commas";
-        else if (field.count && static_cast<int>(numbers->size()) != field.count)
-          result.errors[field.name] = "Enter " + std::to_string(field.count) + " numbers separated by commas";
-        else result.arguments[field.name] = *numbers;
+        if (!numbers || numbers->empty()) result.m_errors[field.m_name] = "Enter numbers separated by commas";
+        else if (field.m_count && static_cast<int>(numbers->size()) != field.m_count)
+          result.m_errors[field.m_name] = "Enter " + std::to_string(field.m_count) + " numbers separated by commas";
+        else result.m_arguments[field.m_name] = *numbers;
         break;
       }
     }

@@ -16,7 +16,7 @@ class GeometryViewModel : public QObject
 public:
     explicit GeometryViewModel(workbench::SolverService &solver, QObject *parent = nullptr) : QObject(parent), m_solver(solver)
     {
-        m_solver.onGeometryChanged = [this] { emit changed(); };
+        m_solver.m_onGeometryChanged = [this] { emit changed(); };
     }
     QString file() const { return QString::fromStdString(m_solver.geometryFile()); }
     QString message() const { return QString::fromStdString(m_solver.geometryMessage()); }

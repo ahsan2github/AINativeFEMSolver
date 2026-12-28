@@ -9,19 +9,19 @@ class TetBase : public Element {
  public:
   int numFaces() const override { return 4; }
   int faceCorners(int) const override { return 3; }
-  const std::vector<int>& faceNodes(int f) const override { return faces_[f]; }
-  const QuadRule& volumeRule() const override { return volRule_; }
-  const QuadRule& faceRule(int) const override { return faceRule_; }
+  const std::vector<int>& faceNodes(int f) const override { return m_faces[f]; }
+  const QuadRule& volumeRule() const override { return m_volRule; }
+  const QuadRule& faceRule(int) const override { return m_faceRule; }
   Vec3 center() const override { return Vec3::Constant(0.25); }
   bool inside(const Vec3& xi, Real tol) const override { return xi.minCoeff() >= -tol && xi.sum() <= 1 + tol; }
 
  protected:
   TetBase(QuadRule vol, QuadRule face, std::vector<std::vector<int>> faces)
-      : volRule_(std::move(vol)), faceRule_(std::move(face)), faces_(std::move(faces)) {}
+      : m_volRule(std::move(vol)), m_faceRule(std::move(face)), m_faces(std::move(faces)) {}
 
  private:
-  QuadRule volRule_, faceRule_;
-  std::vector<std::vector<int>> faces_;
+  QuadRule m_volRule, m_faceRule;
+  std::vector<std::vector<int>> m_faces;
 };
 
 // Linear tetrahedron. 4-point rule: one point would integrate conduction exactly but not N_a N_b,

@@ -7,26 +7,26 @@ namespace fem3d {
 // Prescribed heat flux INTO the body, q (W/m^2):   R_a -= N_a q
 class FluxBC final : public BoundaryKernel {
  public:
-  explicit FluxBC(SpaceTimeFunction flux, std::string text = "") : q_(std::move(flux)), text_(std::move(text)) {}
+  explicit FluxBC(SpaceTimeFunction flux, std::string text = "") : m_q(std::move(flux)), m_text(std::move(text)) {}
   std::string name() const override { return "Flux"; }
-  std::string describe() const override { return text_.empty() ? "heat flux" : text_; }
+  std::string describe() const override { return m_text.empty() ? "heat flux" : m_text; }
   void add(const FaceQpData& qp, ElemVec& Re, ElemMat& Ke) const override;
  private:
-  SpaceTimeFunction q_;
-  std::string text_;
+  SpaceTimeFunction m_q;
+  std::string m_text;
 };
 
 // Convection to ambient:  R_a += N_a h (T - T_inf),   K_ab += h N_a N_b
 class ConvectionBC final : public BoundaryKernel {
  public:
-  ConvectionBC(Real h, Real Tinf) : h_(h), Tinf_(Tinf) {}
+  ConvectionBC(Real h, Real Tinf) : m_h(h), m_Tinf(Tinf) {}
   std::string name() const override { return "Convection"; }
   std::string describe() const override;
   void add(const FaceQpData& qp, ElemVec& Re, ElemMat& Ke) const override;
-  Real h() const { return h_; }
-  Real Tinf() const { return Tinf_; }
+  Real h() const { return m_h; }
+  Real Tinf() const { return m_Tinf; }
  private:
-  Real h_, Tinf_;
+  Real m_h, m_Tinf;
 };
 
 }  // namespace fem3d

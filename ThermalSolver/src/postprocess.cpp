@@ -6,7 +6,7 @@
 namespace fem3d {
 
 MatX elementHeatFlux(const Problem& problem, const VecX& T) {
-  const Mesh& mesh = problem.mesh;
+  const Mesh& mesh = problem.m_mesh;
   MatX q(mesh.numElems(), 3);
   ElemVec N, Te;
   ShapeGrad dN;
@@ -21,21 +21,21 @@ MatX elementHeatFlux(const Problem& problem, const VecX& T) {
     const Mat3 J = dN.transpose() * Xe;
     const ShapeGrad B = dN * J.inverse().transpose();
     const Vec3 g = B.transpose() * Te;
-    const Real k = problem.materials[mesh.material[e]].conductivity->value(N.dot(Te));
+    const Real k = problem.m_materials[mesh.m_material[e]].m_conductivity->value(N.dot(Te));
     q.row(e) = (-k * g).transpose();
   }
   return q;
 }
 
 VecX nodalCapacity(const Problem& problem, const VecX& T) {
-  const Mesh& mesh = problem.mesh;
+  const Mesh& mesh = problem.m_mesh;
   VecX C = VecX::Zero(mesh.numNodes());
   ElemVec N, Te;
   ShapeGrad dN;
   ElemCoords Xe;
   for (Index e = 0; e < mesh.numElems(); ++e) {
-    const Material& mat = problem.materials[mesh.material[e]];
-    if (!mat.specificHeat) throw std::invalid_argument("nodalCapacity: material '" + mat.name + "' has no specific heat");
+    const Material& mat = problem.m_materials[mesh.m_material[e]];
+    if (!mat.m_specificHeat) throw std::invalid_argument("nodalCapacity: material '" + mat.m_name + "' has no specific heat");
     const Element& el = mesh.elem(e);
     const int nen = mesh.nen(e);
     mesh.elementCoords(e, Xe);
@@ -43,9 +43,9 @@ VecX nodalCapacity(const Problem& problem, const VecX& T) {
     for (int a = 0; a < nen; ++a) Te[a] = T[mesh.elemNodes(e)[a]];
     const QuadRule& rule = el.volumeRule();
     for (int g = 0; g < rule.size(); ++g) {
-      el.shape(rule.points[g], N, dN);
-      const Real JxW = (dN.transpose() * Xe).determinant() * rule.weights[g];
-      const Real rc = mat.density * mat.specificHeat->value(N.dot(Te));
+      el.shape(rule.m_points[g], N, dN);
+      const Real JxW = (dN.transpose() * Xe).determinant() * rule.m_weights[g];
+      const Real rc = mat.m_density * mat.m_specificHeat->value(N.dot(Te));
       for (int a = 0; a < nen; ++a) C[mesh.elemNodes(e)[a]] += rc * N[a] * JxW;
     }
   }
@@ -90,7 +90,7 @@ void writeVtu(const std::string& path, const Mesh& mesh, const std::map<std::str
   os << "<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">\n"
      << "<UnstructuredGrid>\n<Piece NumberOfPoints=\"" << mesh.numNodes() << "\" NumberOfCells=\"" << mesh.numElems() << "\">\n";
   os << "<Points><DataArray type=\"Float64\" NumberOfComponents=\"3\" format=\"ascii\">\n";
-  for (const Vec3& X : mesh.nodes) os << X[0] << ' ' << X[1] << ' ' << X[2] << '\n';
+  for (const Vec3& X : mesh.m_nodes) os << X[0] << ' ' << X[1] << ' ' << X[2] << '\n';
   os << "</DataArray></Points>\n<Cells>\n<DataArray type=\"Int32\" Name=\"connectivity\" format=\"ascii\">\n";
   for (Index e = 0; e < mesh.numElems(); ++e) {
     for (int a = 0; a < mesh.nen(e); ++a) os << mesh.elemNodes(e)[a] << ' ';

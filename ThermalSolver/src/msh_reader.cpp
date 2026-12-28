@@ -11,8 +11,8 @@ namespace fem3d {
 namespace {
 
 struct GmshType {
-  int dim, nodes;
-  const char* name;   // CellBlock type of volume elements this solver has
+  int m_dim, m_nodes;
+  const char* m_name;  // CellBlock type of volume elements this solver has
 };
 
 const std::map<int, GmshType>& gmshTypes() {
@@ -32,7 +32,7 @@ MeshData readMsh(const std::string& path, Real scale) {
   if (!is) fail("cannot open the file");
 
   MeshData out;
-  out.source = "mesh file " + std::filesystem::u8path(path).filename().u8string();
+  out.m_source = "mesh file " + std::filesystem::u8path(path).filename().u8string();
   std::map<std::pair<int, int>, std::string> physicalName;            // (dimension, tag) -> name
   std::map<std::pair<int, int>, std::vector<int>> physicalOf;         // (dimension, entity) -> physical tags
   std::unordered_map<long long, Index> nodeId;                        // tags may have gaps
@@ -96,7 +96,7 @@ MeshData readMsh(const std::string& path, Real scale) {
         int dim, tag, parametric;
         size_t n = 0;
         is >> dim >> tag >> parametric >> n;
-        const Index first = static_cast<Index>(out.nodes.size());
+        const Index first = static_cast<Index>(out.m_nodes.size());
         long long id;
         for (size_t i = 0; i < n && is >> id; ++i) nodeId[id] = first + static_cast<Index>(i);
         for (size_t i = 0; i < n && is; ++i) {
@@ -105,7 +105,7 @@ MeshData readMsh(const std::string& path, Real scale) {
           is >> point[0] >> point[1] >> point[2];
           for (int k = 0; parametric && k < dim; ++k) is >> u;
           for (Real& v : point) v *= scale;
-          out.nodes.push_back(point);
+          out.m_nodes.push_back(point);
         }
       }
       check("$Nodes");
@@ -126,11 +126,11 @@ MeshData readMsh(const std::string& path, Real scale) {
         std::vector<Index>* cells = nullptr;
         if (dim == 3) {
           const std::string solid = groups.empty() ? "volume_" + std::to_string(tag) : nameOf(3, groups[0], "volume_");
-          const auto [it, fresh] = blockOf.insert({{found->second.name, solid}, out.cells.size()});
-          if (fresh) out.cells.push_back({found->second.name, solid, {}});
-          cells = &out.cells[it->second].nodes;
+          const auto [it, fresh] = blockOf.insert({{found->second.m_name, solid}, out.m_cells.size()});
+          if (fresh) out.m_cells.push_back({found->second.m_name, solid, {}});
+          cells = &out.m_cells[it->second].m_nodes;
         }
-        nodes.resize(found->second.nodes);
+        nodes.resize(found->second.m_nodes);
         for (size_t i = 0; i < n && is; ++i) {
           long long id;
           is >> id;
@@ -147,9 +147,9 @@ MeshData readMsh(const std::string& path, Real scale) {
             const int corners = typeId == 2 || typeId == 9 ? 3 : 4;
             for (int g : groups) {
               const std::string name = nameOf(2, g, "surface_");
-              const auto [it, fresh] = surfaceOf.insert({name, out.surfaces.size()});
-              if (fresh) out.surfaces.push_back({name, {}});
-              out.surfaces[it->second].facets.emplace_back(nodes.begin(), nodes.begin() + corners);
+              const auto [it, fresh] = surfaceOf.insert({name, out.m_surfaces.size()});
+              if (fresh) out.m_surfaces.push_back({name, {}});
+              out.m_surfaces[it->second].m_facets.emplace_back(nodes.begin(), nodes.begin() + corners);
             }
           }
         }
@@ -158,7 +158,7 @@ MeshData readMsh(const std::string& path, Real scale) {
     }
   }
   if (!hasFormat) fail("is not a Gmsh mesh file");
-  if (out.cells.empty())
+  if (out.m_cells.empty())
     fail("has no volume elements. Mesh in 3D before saving; if the model has physical groups, Gmsh saves only what is in "
          "one, so also define a physical volume");
   return out;

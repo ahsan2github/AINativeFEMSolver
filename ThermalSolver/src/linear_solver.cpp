@@ -17,46 +17,46 @@ const char* kSingularHint =
 template <class S>
 class DirectSolver final : public LinearSolver {
  public:
-  explicit DirectSolver(std::string name) : name_(std::move(name)) {}
-  std::string name() const override { return name_; }
+  explicit DirectSolver(std::string name) : m_name(std::move(name)) {}
+  std::string name() const override { return m_name; }
   void compute(const SpMat& A) override {
-    if (A.nonZeros() != nnz_ || A.rows() != rows_) {   // symbolic analysis only when the pattern changes
-      s_.analyzePattern(A);
-      nnz_ = A.nonZeros();
-      rows_ = A.rows();
+    if (A.nonZeros() != m_nnz || A.rows() != m_rows) {  // symbolic analysis only when the pattern changes
+      m_s.analyzePattern(A);
+      m_nnz = A.nonZeros();
+      m_rows = A.rows();
     }
-    s_.factorize(A);
-    if (s_.info() != Eigen::Success) throw std::runtime_error(name_ + ": factorization failed" + kSingularHint);
+    m_s.factorize(A);
+    if (m_s.info() != Eigen::Success) throw std::runtime_error(m_name + ": factorization failed" + kSingularHint);
   }
   VecX solve(const VecX& b) override {
-    VecX x = s_.solve(b);
-    if (s_.info() != Eigen::Success || !x.allFinite()) throw std::runtime_error(name_ + ": solve failed" + kSingularHint);
+    VecX x = m_s.solve(b);
+    if (m_s.info() != Eigen::Success || !x.allFinite()) throw std::runtime_error(m_name + ": solve failed" + kSingularHint);
     return x;
   }
  private:
-  std::string name_;
-  S s_;
-  Index nnz_ = -1, rows_ = -1;
+  std::string m_name;
+  S m_s;
+  Index m_nnz = -1, m_rows = -1;
 };
 
 template <class S>
 class IterativeSolver final : public LinearSolver {
  public:
-  explicit IterativeSolver(std::string name) : name_(std::move(name)) { s_.setTolerance(1e-12); }
-  std::string name() const override { return name_; }
+  explicit IterativeSolver(std::string name) : m_name(std::move(name)) { m_s.setTolerance(1e-12); }
+  std::string name() const override { return m_name; }
   void compute(const SpMat& A) override {
-    s_.compute(A);
-    if (s_.info() != Eigen::Success) throw std::runtime_error(name_ + ": preconditioner setup failed");
+    m_s.compute(A);
+    if (m_s.info() != Eigen::Success) throw std::runtime_error(m_name + ": preconditioner setup failed");
   }
   VecX solve(const VecX& b) override {
-    VecX x = s_.solve(b);
-    if (s_.info() != Eigen::Success || !x.allFinite())
-      throw std::runtime_error(name_ + ": did not converge in " + std::to_string(s_.iterations()) + " iterations");
+    VecX x = m_s.solve(b);
+    if (m_s.info() != Eigen::Success || !x.allFinite())
+      throw std::runtime_error(m_name + ": did not converge in " + std::to_string(m_s.iterations()) + " iterations");
     return x;
   }
  private:
-  std::string name_;
-  S s_;
+  std::string m_name;
+  S m_s;
 };
 
 #ifdef FEM3D_HAS_MKL
@@ -65,29 +65,29 @@ class IterativeSolver final : public LinearSolver {
 template <class S>
 class PardisoSolver final : public LinearSolver {
  public:
-  explicit PardisoSolver(std::string name) : name_(std::move(name)) {}
-  std::string name() const override { return name_; }
+  explicit PardisoSolver(std::string name) : m_name(std::move(name)) {}
+  std::string name() const override { return m_name; }
   void compute(const SpMat& A) override {
-    if (A.nonZeros() != nnz_ || A.rows() != rows_) {
-      s_.analyzePattern(A);
-      if (s_.info() != Eigen::Success) throw std::runtime_error(name_ + ": analysis failed (out of memory?)");
-      nnz_ = A.nonZeros();
-      rows_ = A.rows();
+    if (A.nonZeros() != m_nnz || A.rows() != m_rows) {
+      m_s.analyzePattern(A);
+      if (m_s.info() != Eigen::Success) throw std::runtime_error(m_name + ": analysis failed (out of memory?)");
+      m_nnz = A.nonZeros();
+      m_rows = A.rows();
     }
-    s_.factorize(A);
+    m_s.factorize(A);
     constexpr int kPerturbedPivots = 13;   // iparm(14) in the MKL manual
-    if (s_.info() != Eigen::Success || s_.pardisoParameterArray()[kPerturbedPivots] > 0)
-      throw std::runtime_error(name_ + ": factorization failed" + kSingularHint);
+    if (m_s.info() != Eigen::Success || m_s.pardisoParameterArray()[kPerturbedPivots] > 0)
+      throw std::runtime_error(m_name + ": factorization failed" + kSingularHint);
   }
   VecX solve(const VecX& b) override {
-    VecX x = s_.solve(b);
-    if (s_.info() != Eigen::Success || !x.allFinite()) throw std::runtime_error(name_ + ": solve failed" + kSingularHint);
+    VecX x = m_s.solve(b);
+    if (m_s.info() != Eigen::Success || !x.allFinite()) throw std::runtime_error(m_name + ": solve failed" + kSingularHint);
     return x;
   }
  private:
-  std::string name_;
-  S s_;
-  Index nnz_ = -1, rows_ = -1;
+  std::string m_name;
+  S m_s;
+  Index m_nnz = -1, m_rows = -1;
 };
 #endif
 

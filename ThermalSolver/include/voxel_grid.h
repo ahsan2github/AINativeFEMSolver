@@ -27,12 +27,12 @@ class VoxelGrid {
   // Material id for active voxels whose center is inside [lo, hi] (default material is 0).
   void setMaterial(int id, const Vec3& lo, const Vec3& hi);
 
-  int nx() const { return n_[0]; }
-  int ny() const { return n_[1]; }
-  int nz() const { return n_[2]; }
-  Vec3 spacing() const { return h_; }
-  Vec3 origin() const { return o_; }
-  bool active(int i, int j, int k) const { return active_[id(i, j, k)] != 0; }
+  int nx() const { return m_n[0]; }
+  int ny() const { return m_n[1]; }
+  int nz() const { return m_n[2]; }
+  Vec3 spacing() const { return m_h; }
+  Vec3 origin() const { return m_o; }
+  bool active(int i, int j, int k) const { return m_active[id(i, j, k)] != 0; }
   Index numActive() const;
   Vec3 voxelCenter(int i, int j, int k) const;
 
@@ -44,13 +44,13 @@ class VoxelGrid {
   Mesh buildMesh() const;
 
  private:
-  size_t id(int i, int j, int k) const { return (static_cast<size_t>(k) * n_[1] + j) * n_[0] + i; }
-  int n_[3];
-  Vec3 h_, o_;
-  std::vector<char> active_;
-  std::vector<int> cutBy_;      // index into cutNames_ of the cut that removed the voxel, or -1
-  std::vector<int> material_;
-  std::vector<std::string> cutNames_;
+  size_t id(int i, int j, int k) const { return (static_cast<size_t>(k) * m_n[1] + j) * m_n[0] + i; }
+  int m_n[3];
+  Vec3 m_h, m_o;
+  std::vector<char> m_active;
+  std::vector<int> m_cutBy;     // index into m_cutNames of the cut that removed the voxel, or -1
+  std::vector<int> m_material;
+  std::vector<std::string> m_cutNames;
 };
 
 }  // namespace fem3d

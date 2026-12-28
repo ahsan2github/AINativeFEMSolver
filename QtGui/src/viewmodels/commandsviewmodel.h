@@ -36,7 +36,7 @@ public:
     int currentMenu() const { return m_menu; }
     QVariantList groups() const;
     QString note() const;
-    QString currentCommand() const { return QString::fromStdString(m_command.label); }
+    QString currentCommand() const { return QString::fromStdString(m_command.m_label); }
     QString page() const;                   // "", "form", or the name of a settings page
     QString description() const;
     QVariantList fields() const { return m_fieldList; }

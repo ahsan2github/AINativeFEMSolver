@@ -28,15 +28,15 @@ TEST(MaterialLibrary, ReadsConstantLinearAndTable) {
     {"name": "a", "aliases": ["a_alias"], "conductivity": 5},
     {"name": "b", "density": 100, "conductivity": {"value": 10, "temperature_coefficient": 0.01, "reference_temperature": 300},
      "specific_heat": {"temperatures": [300, 400], "values": [500, 700]}})");
-  EXPECT_EQ(library.get("a_alias").material.name, "a");
-  EXPECT_FALSE(library.get("a").hasDensity);
-  EXPECT_FALSE(library.get("a").material.specificHeat);
-  EXPECT_DOUBLE_EQ(library.get("a").material.conductivity->value(1000), 5);
-  const Material& material = library.get("b").material;
-  EXPECT_DOUBLE_EQ(material.conductivity->value(350), 15);
-  EXPECT_DOUBLE_EQ(material.conductivity->deriv(350), 0.1);
-  EXPECT_DOUBLE_EQ(material.specificHeat->value(350), 600);
-  EXPECT_DOUBLE_EQ(material.density, 100);
+  EXPECT_EQ(library.get("a_alias").m_material.m_name, "a");
+  EXPECT_FALSE(library.get("a").m_hasDensity);
+  EXPECT_FALSE(library.get("a").m_material.m_specificHeat);
+  EXPECT_DOUBLE_EQ(library.get("a").m_material.m_conductivity->value(1000), 5);
+  const Material& material = library.get("b").m_material;
+  EXPECT_DOUBLE_EQ(material.m_conductivity->value(350), 15);
+  EXPECT_DOUBLE_EQ(material.m_conductivity->deriv(350), 0.1);
+  EXPECT_DOUBLE_EQ(material.m_specificHeat->value(350), 600);
+  EXPECT_DOUBLE_EQ(material.m_density, 100);
 }
 
 TEST(MaterialLibrary, BadDataNamesTheFieldAndTheMaterial) {
@@ -59,12 +59,12 @@ TEST(MaterialLibrary, AssignedMaterialIsUsedInTheSolve) {
   Session session;
   session.setMaterialLibrary(lib(R"({"name": "steel", "conductivity": 10}, {"name": "plastic", "conductivity": 1})"));
   session.create_voxel_grid({0.2, 0.01, 0.01}, 0.01);
-  EXPECT_EQ(session.assign_material("steel").elements_assigned, 20);
-  EXPECT_EQ(session.assign_material("plastic", Point{0.1, -1, -1}, Point{1, 1, 1}).elements_assigned, 10);
+  EXPECT_EQ(session.assign_material("steel").m_elementsAssigned, 20);
+  EXPECT_EQ(session.assign_material("plastic", Point{0.1, -1, -1}, Point{1, 1, 1}).m_elementsAssigned, 10);
   session.fix_temperature("left", 500);
   session.fix_temperature("right", 300);
   session.solve_steady();
-  EXPECT_NEAR(session.query_heat_flow("left").heat_flow, 200 / (0.1 / 10 + 0.1 / 1) * 1e-4, 1e-9);
+  EXPECT_NEAR(session.query_heat_flow("left").m_heatFlow, 200 / (0.1 / 10 + 0.1 / 1) * 1e-4, 1e-9);
   try {
     session.assign_material("unobtainium");
     FAIL() << "expected an exception";
@@ -84,6 +84,6 @@ TEST(MaterialLibrary, NegativeCoefficientWarnsWhenAssigned) {
   session.setMaterialLibrary(lib(R"({"name": "a", "conductivity":
       {"value": 10, "temperature_coefficient": -0.001, "reference_temperature": 300}})"));
   session.create_voxel_grid({0.02, 0.02, 0.02}, 0.01);
-  ASSERT_EQ(session.assign_material("a").warnings.size(), 1u);
-  EXPECT_NE(session.assign_material("a").warnings[0].find("1300 K"), std::string::npos);
+  ASSERT_EQ(session.assign_material("a").m_warnings.size(), 1u);
+  EXPECT_NE(session.assign_material("a").m_warnings[0].find("1300 K"), std::string::npos);
 }

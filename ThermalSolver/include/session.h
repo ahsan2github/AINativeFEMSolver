@@ -27,128 +27,128 @@
 
 namespace fem3d {
 
-// ---- result structs (fields become JSON keys) ----
+// ---- result structs (bindings.cpp gives each field its JSON key) ----
 struct GridResult {
-  std::array<int, 3> voxels{};
-  Point actual_size{};
-  std::vector<std::string> warnings;
+  std::array<int, 3> m_voxels{};
+  Point m_actualSize{};
+  std::vector<std::string> m_warnings;
 };
 struct CutResult {
-  Index removed_voxels = 0;
-  Index remaining_voxels = 0;
-  std::vector<std::string> warnings;
+  Index m_removedVoxels = 0;
+  Index m_remainingVoxels = 0;
+  std::vector<std::string> m_warnings;
 };
 struct SolidInfo {
-  std::string name;
-  Index elements = 0;
-  Real volume = 0;                               // m^3
+  std::string m_name;
+  Index m_elements = 0;
+  Real m_volume = 0;                             // m^3
 };
 struct MeshResult {
-  std::string source;                            // which mesher or file
-  std::string element_types;                     // "Tet10: 2857"
-  Index elements = 0;
-  Index nodes = 0;
-  std::vector<SolidInfo> solids;
-  std::vector<std::string> surfaces;
-  std::vector<std::string> warnings;
+  std::string m_source;                          // which mesher or file
+  std::string m_elementTypes;                    // "Tet10: 2857"
+  Index m_elements = 0;
+  Index m_nodes = 0;
+  std::vector<SolidInfo> m_solids;
+  std::vector<std::string> m_surfaces;
+  std::vector<std::string> m_warnings;
 };
 struct MaterialResult {
-  std::string name;
-  Index elements_assigned = 0;
-  std::vector<std::string> warnings;
+  std::string m_name;
+  Index m_elementsAssigned = 0;
+  std::vector<std::string> m_warnings;
 };
 struct LibraryMaterial {
-  std::string name;
-  std::vector<std::string> aliases;
-  std::string description;
-  Real conductivity = 0;                         // at 293.15 K
-  std::optional<Real> density;
-  std::optional<Real> specific_heat;             // at 293.15 K
-  bool temperature_dependent = false;
+  std::string m_name;
+  std::vector<std::string> m_aliases;
+  std::string m_description;
+  Real m_conductivity = 0;                       // at 293.15 K
+  std::optional<Real> m_density;
+  std::optional<Real> m_specificHeat;            // at 293.15 K
+  bool m_temperatureDependent = false;
 };
 struct MaterialListResult {
-  std::vector<LibraryMaterial> materials;
+  std::vector<LibraryMaterial> m_materials;
 };
 struct SurfaceResult {
-  std::string name;
-  std::vector<std::string> aliases;
-  std::string description;
-  Index faces = 0;
-  Real area = 0;
-  Point center{};
-  Point normal{};        // area-weighted mean outward normal; length < 1 means curved or mixed
+  std::string m_name;
+  std::vector<std::string> m_aliases;
+  std::string m_description;
+  Index m_faces = 0;
+  Real m_area = 0;
+  Point m_center{};
+  Point m_normal{};      // area-weighted mean outward normal; length < 1 means curved or mixed
 };
 struct ModelDescription {
-  Point bounding_box_min{}, bounding_box_max{};
-  std::string mesh;                              // "voxel grid" or the mesher, with the element types
-  std::optional<Real> voxel_size;                // voxel grids only
-  Index elements = 0;
-  Index nodes = 0;
-  std::vector<SolidInfo> solids;                 // meshed parts only
-  std::vector<std::string> materials;            // "steel: 2384 elements, k = ..., ..."
-  std::vector<SurfaceResult> surfaces;
-  std::vector<std::string> boundary_conditions;
-  std::vector<std::string> heat_sources;
-  Real initial_temperature = 0;
-  std::string results;                           // "none", "steady" or "transient, N saved steps to t = ..."
+  Point m_boundingBoxMin{}, m_boundingBoxMax{};
+  std::string m_mesh;                            // "voxel grid" or the mesher, with the element types
+  std::optional<Real> m_voxelSize;               // voxel grids only
+  Index m_elements = 0;
+  Index m_nodes = 0;
+  std::vector<SolidInfo> m_solids;               // meshed parts only
+  std::vector<std::string> m_materials;          // "steel: 2384 elements, k = ..., ..."
+  std::vector<SurfaceResult> m_surfaces;
+  std::vector<std::string> m_boundaryConditions;
+  std::vector<std::string> m_heatSources;
+  Real m_initialTemperature = 0;
+  std::string m_results;                         // "none", "steady" or "transient, N saved steps to t = ..."
 };
 struct BoundaryResult {
-  std::string surface;                           // canonical surface name
-  Real area = 0;
-  std::optional<Index> nodes;
-  std::optional<Real> flux;
-  std::optional<Real> power;
-  std::vector<std::string> warnings;
+  std::string m_surface;                         // canonical surface name
+  Real m_area = 0;
+  std::optional<Index> m_nodes;
+  std::optional<Real> m_flux;
+  std::optional<Real> m_power;
+  std::vector<std::string> m_warnings;
 };
 struct SourceResult {
-  std::string name;
-  std::optional<Real> volume;                    // m^3 of the source region (volume sources only)
-  Real power = 0;                                // nominal power, W
-  Real discrete_power = 0;                       // power integrated on the mesh at start_time, W
-  std::optional<Point> path_end;
-  std::vector<std::string> warnings;
+  std::string m_name;
+  std::optional<Real> m_volume;                  // m^3 of the source region (volume sources only)
+  Real m_power = 0;                              // nominal power, W
+  Real m_discretePower = 0;                      // power integrated on the mesh at start_time, W
+  std::optional<Point> m_pathEnd;
+  std::vector<std::string> m_warnings;
 };
 struct Ack {
-  std::string message;
-  std::vector<std::string> warnings;
+  std::string m_message;
+  std::vector<std::string> m_warnings;
 };
 struct RemoveResult {
-  Index removed = 0;
-  std::string message;
+  Index m_removed = 0;
+  std::string m_message;
 };
 struct SolveResult {
-  bool converged = false;
-  int steps = 0;
-  int saved_steps = 0;
-  int iterations = 0;                            // total nonlinear iterations
-  Real final_time = 0;
-  Real min_temperature = 0;
-  Real max_temperature = 0;                      // over all steps for transient runs
-  Real time_of_max_temperature = 0;
-  Real wall_time = 0;
+  bool m_converged = false;
+  int m_steps = 0;
+  int m_savedSteps = 0;
+  int m_iterations = 0;                          // total nonlinear iterations
+  Real m_finalTime = 0;
+  Real m_minTemperature = 0;
+  Real m_maxTemperature = 0;                     // over all steps for transient runs
+  Real m_timeOfMaxTemperature = 0;
+  Real m_wallTime = 0;
 };
 struct TemperatureResult {
-  std::string stat;
-  std::optional<Real> value;
-  std::optional<Point> location;
-  std::optional<Real> time;
-  std::vector<std::array<Real, 2>> history;      // [t, value] when over_time
+  std::string m_stat;
+  std::optional<Real> m_value;
+  std::optional<Point> m_location;
+  std::optional<Real> m_time;
+  std::vector<std::array<Real, 2>> m_history;    // [t, value] when over_time
 };
 struct HeatFlowResult {
-  std::string surface;
-  Real heat_flow = 0;                            // W, positive into the part
-  Real time = 0;
+  std::string m_surface;
+  Real m_heatFlow = 0;                           // W, positive into the part
+  Real m_time = 0;
 };
 struct EnergyBalanceResult {
-  Real time = 0;
-  std::map<std::string, Real> surfaces;          // heat flow into the part per condition, W
-  Real generated = 0;                            // W
-  Real stored = 0;                               // rate of change of stored heat, W
-  Real imbalance = 0;                            // in + generated - stored, W
-  Real relative_imbalance = 0;
+  Real m_time = 0;
+  std::map<std::string, Real> m_surfaces;        // heat flow into the part per condition, W
+  Real m_generated = 0;                          // W
+  Real m_stored = 0;                             // rate of change of stored heat, W
+  Real m_imbalance = 0;                          // in + generated - stored, W
+  Real m_relativeImbalance = 0;
 };
 struct ExportResult {
-  std::vector<std::string> files;
+  std::vector<std::string> m_files;
 };
 
 class Session {
@@ -230,8 +230,8 @@ class Session {
 
   // ---- for the application, C++ users and tests (not tools) ----
   // Replaces the library. Materials already assigned to the model keep their data.
-  void load_material_library(const std::string& path) { library_ = MaterialLibrary::fromFile(path); }
-  void setMaterialLibrary(MaterialLibrary library) { library_ = std::move(library); }
+  void load_material_library(const std::string& path) { m_library = MaterialLibrary::fromFile(path); }
+  void setMaterialLibrary(MaterialLibrary library) { m_library = std::move(library); }
   // The outer surface as a Wavefront OBJ file, for display. Quadratic triangles become hexagons.
   void write_surface(const std::string& path, Real scale = 1);
   const Problem& problem();            // the problem as it will be solved (rebuilt if needed)
@@ -239,53 +239,53 @@ class Session {
 
  private:
   struct SurfaceSpec {
-    std::string name, by, from, description;
-    Point min{}, max{}, direction{}, point{};
-    int axis = 0;
-    Real coordinate = 0, angle = 1, radius = 0;
+    std::string m_name, m_by, m_from, m_description;
+    Point m_min{}, m_max{}, m_direction{}, m_point{};
+    int m_axis = 0;
+    Real m_coordinate = 0, m_angle = 1, m_radius = 0;
   };
   enum class BcKind { Fixed, Flux, Convection };
   struct BcSpec {
-    BcKind kind;
-    std::string surface;          // canonical name
-    Real a = 0, b = 0;            // Fixed: T; Flux: flux (or power if usePower); Convection: h, T_inf
-    bool usePower = false;
+    BcKind m_kind;
+    std::string m_surface;        // canonical name
+    Real m_a = 0, m_b = 0;        // Fixed: T; Flux: flux (or power if m_usePower); Convection: h, T_inf
+    bool m_usePower = false;
     std::string label() const;
   };
   struct SourceSpec {
-    std::string name;
-    bool moving = false;
-    Real power = 0, density = 0;  // volume: density, or power if usePower
-    bool usePower = false;
-    bool region = false;
-    Point lo{}, hi{};
-    std::string solid;            // empty: not restricted to a solid
-    Point start{}, velocity{};
-    Real radius = 0, depth = 0;
-    int depthAxis = 2;
-    Real depthSign = -1;
-    Real t0 = 0;
-    std::optional<Real> t1;
+    std::string m_name;
+    bool m_moving = false;
+    Real m_power = 0, m_density = 0;  // volume: density, or power if m_usePower
+    bool m_usePower = false;
+    bool m_region = false;
+    Point m_lo{}, m_hi{};
+    std::string m_solid;          // empty: not restricted to a solid
+    Point m_start{}, m_velocity{};
+    Real m_radius = 0, m_depth = 0;
+    int m_depthAxis = 2;
+    Real m_depthSign = -1;
+    Real m_t0 = 0;
+    std::optional<Real> m_t1;
     std::string label() const;
   };
   struct Snapshot {
-    Real t = 0, dt = 0;
-    VecX T, Told, reaction;
+    Real m_t = 0, m_dt = 0;
+    VecX m_T, m_Told, m_reaction;
   };
 
   struct MaterialAssignment {     // for a mesh; a voxel grid stores material ids itself
-    int material;
-    Vec3 lo, hi;
-    std::string solid;
+    int m_material;
+    Vec3 m_lo, m_hi;
+    std::string m_solid;
   };
 
   void requireModel(const std::string& fn) const;
-  Index applyAssignment(const MaterialAssignment& assignment);    // to imported_; returns the number of elements
+  Index applyAssignment(const MaterialAssignment& assignment);    // to m_imported; returns the number of elements
   int solidIndex(const std::string& fn, const std::string& name) const;
   // Distance between nodes near x: what the resolution warnings compare with.
   Real nodeSpacing(const Vec3& x) const;
   void ensureMesh();
-  void modelChanged() { results_.clear(); problemValid_ = false; }
+  void modelChanged() { m_results.clear(); m_problemValid = false; }
   std::string canonicalSurface(const std::string& name);
   std::vector<Face> selectFaces(const SurfaceSpec& spec) const;
   SurfaceResult summarize(const std::string& name) const;
@@ -303,26 +303,26 @@ class Session {
   std::vector<std::pair<std::string, Real>> heatFlows(const Snapshot& snapshot, const std::vector<Face>* restrictTo) const;
 
   // model specification
-  std::unique_ptr<VoxelGrid> grid_;        // the geometry is either a voxel grid ...
-  Real voxelSize_ = 0;
-  std::unique_ptr<ImportedMesh> imported_; // ... or a mesh; its elements carry the material ids
-  std::vector<MaterialAssignment> assignments_;
-  std::string nextStep_ = "there is no model yet; call create_voxel_grid or create_part first";
-  MaterialLibrary library_;                // materials available to assign_material
-  std::vector<MaterialRecord> materials_;  // index = material id; 0 is "no material"
-  std::vector<SurfaceSpec> surfaces_;
-  std::vector<BcSpec> bcs_;
-  std::vector<SourceSpec> sources_;
-  Real initialT_ = 293.15;
-  SolverOptions solverOpt_;
-  bool lumped_ = false;
+  std::unique_ptr<VoxelGrid> m_grid;       // the geometry is either a voxel grid ...
+  Real m_voxelSize = 0;
+  std::unique_ptr<ImportedMesh> m_imported; // ... or a mesh; its elements carry the material ids
+  std::vector<MaterialAssignment> m_assignments;
+  std::string m_nextStep = "there is no model yet; call create_voxel_grid or create_part first";
+  MaterialLibrary m_library;               // materials available to assign_material
+  std::vector<MaterialRecord> m_materials;  // index = material id; 0 is "no material"
+  std::vector<SurfaceSpec> m_surfaces;
+  std::vector<BcSpec> m_bcs;
+  std::vector<SourceSpec> m_sources;
+  Real m_initialT = 293.15;
+  SolverOptions m_solverOpt;
+  bool m_lumped = false;
 
   // derived state
-  Problem problem_;
-  bool meshValid_ = false;
-  bool problemValid_ = false;
-  std::vector<Snapshot> results_;
-  bool transientResults_ = false;
+  Problem m_problem;
+  bool m_meshValid = false;
+  bool m_problemValid = false;
+  std::vector<Snapshot> m_results;
+  bool m_transientResults = false;
 };
 
 }  // namespace fem3d

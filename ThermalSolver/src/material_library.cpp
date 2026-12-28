@@ -99,23 +99,23 @@ MaterialRecord parseMaterial(const Json& json, const std::string& origin, size_t
   checkKeys(json, where, {"name", "aliases", "description", "source", "density", "conductivity", "specific_heat"});
 
   MaterialRecord record;
-  record.description = text(json, "description", where);
-  record.source = text(json, "source", where);
+  record.m_description = text(json, "description", where);
+  record.m_source = text(json, "source", where);
   if (json.contains("aliases")) {
     if (!json["aliases"].is_array()) fail(where + ".aliases", "must be an array of strings");
     for (const Json& alias : json["aliases"]) {
       if (!alias.is_string()) fail(where + ".aliases", "must be an array of strings");
-      record.aliases.push_back(alias.get<std::string>());
-      checkName(record.aliases.back(), where + ".aliases");
+      record.m_aliases.push_back(alias.get<std::string>());
+      checkName(record.m_aliases.back(), where + ".aliases");
     }
   }
   if (!json.contains("conductivity")) fail(where, "needs 'conductivity'");
-  auto conductivity = parseProperty(json["conductivity"], where + ".conductivity", "conductivity", record.warnings);
+  auto conductivity = parseProperty(json["conductivity"], where + ".conductivity", "conductivity", record.m_warnings);
   std::shared_ptr<const Property> specificHeat;
   if (json.contains("specific_heat"))
-    specificHeat = parseProperty(json["specific_heat"], where + ".specific_heat", "specific heat", record.warnings);
-  record.hasDensity = json.contains("density");
-  record.material = makeMaterial(name, conductivity, record.hasDensity ? number(json["density"], where + ".density") : 1.0, specificHeat);
+    specificHeat = parseProperty(json["specific_heat"], where + ".specific_heat", "specific heat", record.m_warnings);
+  record.m_hasDensity = json.contains("density");
+  record.m_material = makeMaterial(name, conductivity, record.m_hasDensity ? number(json["density"], where + ".density") : 1.0, specificHeat);
   return record;
 }
 
@@ -130,9 +130,9 @@ std::string linearPropertyWarning(const std::string& what, Real beta, Real Tref)
 
 std::string MaterialRecord::text() const {
   std::ostringstream text;
-  text << "k: " << material.conductivity->describe();
-  if (hasDensity) text << "; rho = " << material.density << " kg/m^3";
-  if (material.specificHeat) text << "; c: " << material.specificHeat->describe();
+  text << "k: " << m_material.m_conductivity->describe();
+  if (m_hasDensity) text << "; rho = " << m_material.m_density << " kg/m^3";
+  if (m_material.m_specificHeat) text << "; c: " << m_material.m_specificHeat->describe();
   return text.str();
 }
 
@@ -160,20 +160,20 @@ MaterialLibrary MaterialLibrary::fromJson(const std::string& json, const std::st
   const Json& list = root["materials"];
   for (size_t i = 0; i < list.size(); ++i) {
     MaterialRecord record = parseMaterial(list[i], origin, i);
-    std::vector<std::string> names = record.aliases;
-    names.push_back(record.material.name);
+    std::vector<std::string> names = record.m_aliases;
+    names.push_back(record.m_material.m_name);
     for (const std::string& name : names)
       if (const MaterialRecord* other = lib.find(name))
-        fail(origin, "material '" + record.material.name + "': the name '" + name + "' is already used by '" + other->material.name + "'");
-    lib.records_.push_back(std::move(record));
+        fail(origin, "material '" + record.m_material.m_name + "': the name '" + name + "' is already used by '" + other->m_material.m_name + "'");
+    lib.m_records.push_back(std::move(record));
   }
   return lib;
 }
 
 const MaterialRecord* MaterialLibrary::find(const std::string& name) const {
-  for (const MaterialRecord& record : records_) {
-    if (record.material.name == name) return &record;
-    for (const std::string& alias : record.aliases)
+  for (const MaterialRecord& record : m_records) {
+    if (record.m_material.m_name == name) return &record;
+    for (const std::string& alias : record.m_aliases)
       if (alias == name) return &record;
   }
   return nullptr;
@@ -182,7 +182,7 @@ const MaterialRecord* MaterialLibrary::find(const std::string& name) const {
 const MaterialRecord& MaterialLibrary::get(const std::string& name) const {
   if (const MaterialRecord* record = find(name)) return *record;
   std::string names;
-  for (const MaterialRecord& record : records_) names += (names.empty() ? "" : ", ") + record.material.name;
+  for (const MaterialRecord& record : m_records) names += (names.empty() ? "" : ", ") + record.m_material.m_name;
   throw std::invalid_argument("the material library has no '" + name + "'. Available: " + (names.empty() ? "none" : names));
 }
 

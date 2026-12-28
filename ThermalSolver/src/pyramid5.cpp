@@ -6,9 +6,9 @@
 
 namespace fem3d {
 
-Pyramid5::Pyramid5() : volRule_(pyramidRule()), triRule_(triRule(2)), quadRule_(gaussQuad(2)) {
+Pyramid5::Pyramid5() : m_volRule(pyramidRule()), m_triRule(triRule(2)), m_quadRule(gaussQuad(2)) {
   // Ordered so that cross(dx/ds, dx/dt) is the outward normal.
-  faces_ = {{0, 3, 2, 1}, {0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}};
+  m_faces = {{0, 3, 2, 1}, {0, 1, 4}, {1, 2, 4}, {2, 3, 4}, {3, 0, 4}};
 }
 
 void Pyramid5::shape(const Vec3& xi, ElemVec& N, ShapeGrad& dN) const {

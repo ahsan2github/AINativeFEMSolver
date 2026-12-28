@@ -41,40 +41,40 @@ Vec3 exactGrad(const Vec3& x) {
 Real source(const Vec3& x, Real) { return 3 * kPi * kPi * kCond * exactT(x); }
 
 struct MmsErrors {
-  int n = 0;
-  Real h = 0, l2 = 0, h1 = 0, nodalMax = 0;
+  int m_n = 0;
+  Real m_h = 0, m_l2 = 0, m_h1 = 0, m_nodalMax = 0;
 };
 
 MmsErrors solveAndMeasure(int n) {
   VoxelGrid grid(n, n, n, Vec3::Constant(1.0 / n));
   Problem problem;
-  problem.mesh = grid.buildMesh();
-  problem.materials = {makeMaterial("mms", constant(kCond))};
+  problem.m_mesh = grid.buildMesh();
+  problem.m_materials = {makeMaterial("mms", constant(kCond))};
   problem.addHeatKernels();
-  problem.kernels.push_back(std::make_shared<SourceKernel>(source));
-  problem.dirichlet.push_back({"exterior", [](const Vec3& x, Real) { return exactT(x); }});
-  const VecX T = HeatSolver(problem).solveSteady().T;
+  problem.m_kernels.push_back(std::make_shared<SourceKernel>(source));
+  problem.m_dirichlet.push_back({"exterior", [](const Vec3& x, Real) { return exactT(x); }});
+  const VecX T = HeatSolver(problem).solveSteady().m_T;
 
   MmsErrors errors;
-  errors.n = n;
-  errors.h = 1.0 / n;
-  for (Index i = 0; i < problem.mesh.numNodes(); ++i)
-    errors.nodalMax = std::max(errors.nodalMax, std::abs(T[i] - exactT(problem.mesh.nodes[i])));
+  errors.m_n = n;
+  errors.m_h = 1.0 / n;
+  for (Index i = 0; i < problem.m_mesh.numNodes(); ++i)
+    errors.m_nodalMax = std::max(errors.m_nodalMax, std::abs(T[i] - exactT(problem.m_mesh.m_nodes[i])));
 
-  const Element& el = problem.mesh.elem(0);
+  const Element& el = problem.m_mesh.elem(0);
   const QuadRule rule = gaussHex(4);
   ElemCoords Xe;
   ElemVec N, Te(el.numNodes());
   ShapeGrad dN;
   Real l2sq = 0, h1sq = 0;
-  for (Index c = 0; c < problem.mesh.numElems(); ++c) {
-    problem.mesh.elementCoords(c, Xe);
-    const Index* nodes = problem.mesh.elemNodes(c);
+  for (Index c = 0; c < problem.m_mesh.numElems(); ++c) {
+    problem.m_mesh.elementCoords(c, Xe);
+    const Index* nodes = problem.m_mesh.elemNodes(c);
     for (int a = 0; a < el.numNodes(); ++a) Te[a] = T[nodes[a]];
     for (int q = 0; q < rule.size(); ++q) {
-      el.shape(rule.points[q], N, dN);
+      el.shape(rule.m_points[q], N, dN);
       const Mat3 J = Xe.transpose() * dN;                 // J_ij = dx_i / dxi_j
-      const Real JxW = J.determinant() * rule.weights[q];
+      const Real JxW = J.determinant() * rule.m_weights[q];
       const ShapeGrad dNdx = dN * J.inverse();            // physical shape-function gradients
       const Vec3 x = Xe.transpose() * N;
       const Real eT = N.dot(Te) - exactT(x);
@@ -83,8 +83,8 @@ MmsErrors solveAndMeasure(int n) {
       h1sq += eG.squaredNorm() * JxW;
     }
   }
-  errors.l2 = std::sqrt(l2sq);
-  errors.h1 = std::sqrt(h1sq);
+  errors.m_l2 = std::sqrt(l2sq);
+  errors.m_h1 = std::sqrt(h1sq);
   return errors;
 }
 
@@ -102,22 +102,22 @@ TEST(MMS, SteadyConductionConvergesAtTheExpectedOrder) {
   for (size_t i = 0; i < runs.size(); ++i) {
     const MmsErrors& fine = runs[i];
     if (i == 0) {
-      std::printf("  %4d %9.5f %12.4e %6s %12.4e %6s %12.4e %6s\n", fine.n, fine.h, fine.l2, "-", fine.h1, "-", fine.nodalMax, "-");
+      std::printf("  %4d %9.5f %12.4e %6s %12.4e %6s %12.4e %6s\n", fine.m_n, fine.m_h, fine.m_l2, "-", fine.m_h1, "-", fine.m_nodalMax, "-");
     } else {
       const MmsErrors& coarse = runs[i - 1];
-      std::printf("  %4d %9.5f %12.4e %6.3f %12.4e %6.3f %12.4e %6.3f\n", fine.n, fine.h, fine.l2, order(coarse.l2, fine.l2), fine.h1,
-                  order(coarse.h1, fine.h1), fine.nodalMax, order(coarse.nodalMax, fine.nodalMax));
+      std::printf("  %4d %9.5f %12.4e %6.3f %12.4e %6.3f %12.4e %6.3f\n", fine.m_n, fine.m_h, fine.m_l2, order(coarse.m_l2, fine.m_l2), fine.m_h1,
+                  order(coarse.m_h1, fine.m_h1), fine.m_nodalMax, order(coarse.m_nodalMax, fine.m_nodalMax));
     }
   }
   std::printf("\n");
 
   // Asymptotic orders for trilinear elements: 2 in L2, 1 in the H1 seminorm.
   const MmsErrors &mid = runs[1], &fine = runs[2];
-  EXPECT_NEAR(order(mid.l2, fine.l2), 2.0, 0.1);
-  EXPECT_NEAR(order(mid.h1, fine.h1), 1.0, 0.1);
+  EXPECT_NEAR(order(mid.m_l2, fine.m_l2), 2.0, 0.1);
+  EXPECT_NEAR(order(mid.m_h1, fine.m_h1), 1.0, 0.1);
   // Errors must actually decrease on every refinement.
   for (size_t i = 1; i < runs.size(); ++i) {
-    EXPECT_LT(runs[i].l2, runs[i - 1].l2);
-    EXPECT_LT(runs[i].h1, runs[i - 1].h1);
+    EXPECT_LT(runs[i].m_l2, runs[i - 1].m_l2);
+    EXPECT_LT(runs[i].m_h1, runs[i - 1].m_h1);
   }
 }

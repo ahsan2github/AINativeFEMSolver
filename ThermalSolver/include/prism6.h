@@ -13,19 +13,19 @@ class Prism6 final : public Element {
   int vtkCellType() const override { return 13; }
 
   void shape(const Vec3& xi, ElemVec& N, ShapeGrad& dN) const override;
-  const QuadRule& volumeRule() const override { return volRule_; }
+  const QuadRule& volumeRule() const override { return m_volRule; }
   Vec3 center() const override { return Vec3(1.0 / 3, 1.0 / 3, 0); }
   bool inside(const Vec3& xi, Real tol) const override;
 
   int numFaces() const override { return 5; }   // 0, 1: triangles; 2, 3, 4: quadrilaterals
   int faceCorners(int f) const override { return f < 2 ? 3 : 4; }
-  const std::vector<int>& faceNodes(int f) const override { return faces_[f]; }
+  const std::vector<int>& faceNodes(int f) const override { return m_faces[f]; }
   void faceShape(int f, const Vec2& st, ElemVec& N, FaceGrad& dN) const override;
-  const QuadRule& faceRule(int f) const override { return f < 2 ? triRule_ : quadRule_; }
+  const QuadRule& faceRule(int f) const override { return f < 2 ? m_triRule : m_quadRule; }
 
  private:
-  QuadRule volRule_, triRule_, quadRule_;
-  std::vector<std::vector<int>> faces_;
+  QuadRule m_volRule, m_triRule, m_quadRule;
+  std::vector<std::vector<int>> m_faces;
 };
 
 // Shared immutable instance.

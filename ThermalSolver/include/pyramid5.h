@@ -16,19 +16,19 @@ class Pyramid5 final : public Element {
   int vtkCellType() const override { return 14; }
 
   void shape(const Vec3& xi, ElemVec& N, ShapeGrad& dN) const override;
-  const QuadRule& volumeRule() const override { return volRule_; }
+  const QuadRule& volumeRule() const override { return m_volRule; }
   Vec3 center() const override { return Vec3(0, 0, 0.25); }
   bool inside(const Vec3& xi, Real tol) const override;
 
   int numFaces() const override { return 5; }   // 0: base; 1..4: triangles
   int faceCorners(int f) const override { return f == 0 ? 4 : 3; }
-  const std::vector<int>& faceNodes(int f) const override { return faces_[f]; }
+  const std::vector<int>& faceNodes(int f) const override { return m_faces[f]; }
   void faceShape(int f, const Vec2& st, ElemVec& N, FaceGrad& dN) const override;
-  const QuadRule& faceRule(int f) const override { return f == 0 ? quadRule_ : triRule_; }
+  const QuadRule& faceRule(int f) const override { return f == 0 ? m_quadRule : m_triRule; }
 
  private:
-  QuadRule volRule_, triRule_, quadRule_;
-  std::vector<std::vector<int>> faces_;
+  QuadRule m_volRule, m_triRule, m_quadRule;
+  std::vector<std::vector<int>> m_faces;
 };
 
 // Shared immutable instance.

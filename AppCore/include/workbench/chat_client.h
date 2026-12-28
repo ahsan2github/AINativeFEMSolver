@@ -11,24 +11,24 @@
 namespace workbench {
 
 struct ToolCall {
-  std::string id;
-  std::string name;
-  std::string arguments;       // JSON text, as the model wrote it
+  std::string m_id;
+  std::string m_name;
+  std::string m_arguments;     // JSON text, as the model wrote it
 };
 
 struct AssistantReply {
-  std::string text;
-  std::string thinking;
-  std::vector<ToolCall> toolCalls;
-  std::string finishReason;
+  std::string m_text;
+  std::string m_thinking;
+  std::vector<ToolCall> m_toolCalls;
+  std::string m_finishReason;
 };
 
 struct ChatEndpoint {
-  std::string baseUrl;         // http://127.0.0.1:1234
-  std::string apiKey;
-  bool thinking = true;        // let a reasoning model think
-  double temperature = 0.2;
-  int maxTokens = 4096;
+  std::string m_baseUrl;       // http://127.0.0.1:1234
+  std::string m_apiKey;
+  bool m_thinking = true;      // let a reasoning model think
+  double m_temperature = 0.2;
+  int m_maxTokens = 4096;
 };
 
 // Splits a byte stream into the payloads of its "data:" events. Bytes may arrive cut anywhere.
@@ -36,25 +36,25 @@ class SseParser {
 public:
   std::vector<std::string> feed(const std::string& bytes);
 private:
-  std::string buffer_;
+  std::string m_buffer;
 };
 
 class ChatClient {
 public:
   struct Handlers {
-    std::function<void(const std::string&)> onText;
-    std::function<void(const std::string&)> onThinking;
-    std::function<void(const AssistantReply&, const std::string& error)> onDone;   // error empty: success
+    std::function<void(const std::string&)> m_onText;
+    std::function<void(const std::string&)> m_onThinking;
+    std::function<void(const AssistantReply&, const std::string& error)> m_onDone;  // error empty: success
   };
 
-  explicit ChatClient(IPlatform& platform) : platform_(platform) {}
+  explicit ChatClient(IPlatform& platform) : m_platform(platform) {}
   void send(const ChatEndpoint& endpoint, const Json& messages, const Json& tools, Handlers handlers);
   void abort();
 
 private:
   struct Stream;
-  IPlatform& platform_;
-  std::unique_ptr<IHttpCall> call_;
+  IPlatform& m_platform;
+  std::unique_ptr<IHttpCall> m_call;
 };
 
 }  // namespace workbench

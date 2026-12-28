@@ -17,8 +17,8 @@ inline Problem bar(int nx, Real L, std::shared_ptr<const Property> conductivity,
                    std::shared_ptr<const Property> specificHeat = nullptr) {
   VoxelGrid grid(nx, 1, 1, Vec3(L / nx, a, a));
   Problem problem;
-  problem.mesh = grid.buildMesh();
-  problem.materials = {makeMaterial("test", std::move(conductivity), rho, std::move(specificHeat))};
+  problem.m_mesh = grid.buildMesh();
+  problem.m_materials = {makeMaterial("test", std::move(conductivity), rho, std::move(specificHeat))};
   problem.addHeatKernels();
   return problem;
 }

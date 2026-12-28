@@ -38,15 +38,15 @@ TEST(Session, ConvectionBarMatchesThermalResistance) {
   Session session = bar(k);
   session.fix_temperature("left", T0);
   session.add_convection("right", h, Tinf);
-  EXPECT_TRUE(session.solve_steady().converged);
+  EXPECT_TRUE(session.solve_steady().m_converged);
   const Real q = (T0 - Tinf) / (L / k + 1 / h);   // W/m^2
-  EXPECT_NEAR(session.query_heat_flow("left").heat_flow, q * A, 1e-10);
-  EXPECT_NEAR(session.query_heat_flow("xmax").heat_flow, -q * A, 1e-10);
+  EXPECT_NEAR(session.query_heat_flow("left").m_heatFlow, q * A, 1e-10);
+  EXPECT_NEAR(session.query_heat_flow("xmax").m_heatFlow, -q * A, 1e-10);
   // Side faces touch the fixed nodes at x = 0 but are insulated: no heat through them.
-  EXPECT_NEAR(session.query_heat_flow("front").heat_flow, 0, 1e-12);
-  EXPECT_NEAR(*session.query_temperature("at_point", {}, Point{L, 0.005, 0.005}).value, Tinf + q / h, 1e-8);
-  EXPECT_NEAR(*session.query_temperature("max").value, T0, 1e-9);
-  EXPECT_LT(session.query_energy_balance().relative_imbalance, 1e-10);
+  EXPECT_NEAR(session.query_heat_flow("front").m_heatFlow, 0, 1e-12);
+  EXPECT_NEAR(*session.query_temperature("at_point", {}, Point{L, 0.005, 0.005}).m_value, Tinf + q / h, 1e-8);
+  EXPECT_NEAR(*session.query_temperature("max").m_value, T0, 1e-9);
+  EXPECT_LT(session.query_energy_balance().m_relativeImbalance, 1e-10);
 }
 
 TEST(Session, TwoMaterialSlabInSeries) {
@@ -55,13 +55,13 @@ TEST(Session, TwoMaterialSlabInSeries) {
   session.create_voxel_grid({0.2, 0.01, 0.01}, 0.01);
   session.set_material("steel", 10);
   const MaterialResult result = session.set_material("plastic", 1, {}, {}, 0, 0, 293.15, Point{0.1, -1, -1}, Point{1, 1, 1});
-  EXPECT_EQ(result.elements_assigned, 10);
+  EXPECT_EQ(result.m_elementsAssigned, 10);
   session.fix_temperature("left", 500);
   session.fix_temperature("right", 300);
   session.solve_steady();
   const Real q = 200 / (0.1 / 10 + 0.1 / 1);
-  EXPECT_NEAR(session.query_heat_flow("left").heat_flow, q * 1e-4, 1e-10);
-  EXPECT_NEAR(*session.query_temperature("at_point", {}, Point{0.1, 0.005, 0.005}).value, 500 - q * 0.1 / 10, 1e-8);
+  EXPECT_NEAR(session.query_heat_flow("left").m_heatFlow, q * 1e-4, 1e-10);
+  EXPECT_NEAR(*session.query_temperature("at_point", {}, Point{0.1, 0.005, 0.005}).m_value, 500 - q * 0.1 / 10, 1e-8);
 }
 
 TEST(Session, FluxGivenAsPowerIsSpreadOverTheSurface) {
@@ -69,14 +69,14 @@ TEST(Session, FluxGivenAsPowerIsSpreadOverTheSurface) {
   session.create_voxel_grid({0.02, 0.01, 0.004}, 0.001);
   session.set_material("al", 200);
   const BoundaryResult boundary = session.add_heat_flux("top", {}, 5.0);
-  EXPECT_NEAR(boundary.area, 2e-4, 1e-15);
-  EXPECT_NEAR(*boundary.flux, 5.0 / 2e-4, 1e-8);
+  EXPECT_NEAR(boundary.m_area, 2e-4, 1e-15);
+  EXPECT_NEAR(*boundary.m_flux, 5.0 / 2e-4, 1e-8);
   session.fix_temperature("bottom", 300);
   session.solve_steady();
-  EXPECT_NEAR(session.query_heat_flow("top").heat_flow, 5.0, 1e-10);
-  EXPECT_NEAR(session.query_heat_flow("bottom").heat_flow, -5.0, 1e-9);
+  EXPECT_NEAR(session.query_heat_flow("top").m_heatFlow, 5.0, 1e-10);
+  EXPECT_NEAR(session.query_heat_flow("bottom").m_heatFlow, -5.0, 1e-9);
   // 1D conduction through the thickness: dT = q t / k.
-  EXPECT_NEAR(*session.query_temperature("mean", std::string("top")).value, 300 + 5.0 / 2e-4 * 0.004 / 200, 1e-8);
+  EXPECT_NEAR(*session.query_temperature("mean", std::string("top")).m_value, 300 + 5.0 / 2e-4 * 0.004 / 200, 1e-8);
 }
 
 TEST(Session, VolumeSourceAndEnergyBalanceSteady) {
@@ -84,14 +84,14 @@ TEST(Session, VolumeSourceAndEnergyBalanceSteady) {
   session.create_voxel_grid({0.01, 0.01, 0.01}, 0.001);
   session.set_material("cu", 400);
   const SourceResult src = session.add_volume_heat_source("chip", {}, 10.0, Point{0.004, 0.004, 0.008}, Point{0.006, 0.006, 0.01});
-  EXPECT_NEAR(*src.volume, 8e-9, 1e-20);   // centres inside the box: 2 x 2 x 2 voxels
+  EXPECT_NEAR(*src.m_volume, 8e-9, 1e-20);  // centres inside the box: 2 x 2 x 2 voxels
   session.add_convection("exterior", 50, 293.15);
   session.fix_temperature("bottom", 293.15);
   session.solve_steady();
   const EnergyBalanceResult balance = session.query_energy_balance();
-  EXPECT_NEAR(balance.generated, 10.0, 1e-9);
-  EXPECT_LT(balance.relative_imbalance, 1e-9);
-  EXPECT_NEAR(session.query_heat_flow("exterior").heat_flow, -10.0, 1e-8);
+  EXPECT_NEAR(balance.m_generated, 10.0, 1e-9);
+  EXPECT_LT(balance.m_relativeImbalance, 1e-9);
+  EXPECT_NEAR(session.query_heat_flow("exterior").m_heatFlow, -10.0, 1e-8);
 }
 
 TEST(Session, UniformHeatingOfInsulatedBlockIsExact) {
@@ -105,20 +105,20 @@ TEST(Session, UniformHeatingOfInsulatedBlockIsExact) {
     session.set_initial_temperature(300);
     session.set_solver_options("newton", "auto", 1e-10, 30, lumped);
     const SolveResult result = session.solve_transient(10, 1, 5);
-    EXPECT_EQ(result.steps, 10);
-    EXPECT_EQ(result.saved_steps, 3);   // t = 0, 5, 10
+    EXPECT_EQ(result.m_steps, 10);
+    EXPECT_EQ(result.m_savedSteps, 3);  // t = 0, 5, 10
     const Real Texp = 300 + P * 10 / (rho * c * V);
-    EXPECT_NEAR(*session.query_temperature("min").value, Texp, 1e-8);
-    EXPECT_NEAR(*session.query_temperature("max").value, Texp, 1e-8);
-    EXPECT_NEAR(result.time_of_max_temperature, 10, 1e-12);
+    EXPECT_NEAR(*session.query_temperature("min").m_value, Texp, 1e-8);
+    EXPECT_NEAR(*session.query_temperature("max").m_value, Texp, 1e-8);
+    EXPECT_NEAR(result.m_timeOfMaxTemperature, 10, 1e-12);
     const EnergyBalanceResult balance = session.query_energy_balance();
-    EXPECT_NEAR(balance.stored, P, 1e-9);
-    EXPECT_LT(balance.relative_imbalance, 1e-9);
+    EXPECT_NEAR(balance.m_stored, P, 1e-9);
+    EXPECT_LT(balance.m_relativeImbalance, 1e-9);
     const TemperatureResult history = session.query_temperature("mean", {}, {}, {}, true);
-    ASSERT_EQ(history.history.size(), 3u);
-    EXPECT_NEAR(history.history[1][0], 5, 1e-12);
-    EXPECT_NEAR(history.history[1][1], 300 + P * 5 / (rho * c * V), 1e-8);
-    EXPECT_NEAR(*session.query_temperature("mean", {}, {}, Real(4.6)).time, 5, 1e-12);   // nearest saved step
+    ASSERT_EQ(history.m_history.size(), 3u);
+    EXPECT_NEAR(history.m_history[1][0], 5, 1e-12);
+    EXPECT_NEAR(history.m_history[1][1], 300 + P * 5 / (rho * c * V), 1e-8);
+    EXPECT_NEAR(*session.query_temperature("mean", {}, {}, Real(4.6)).m_time, 5, 1e-12);  // nearest saved step
   }
 }
 
@@ -129,20 +129,20 @@ TEST(Session, MovingSourceDepositsItsPowerAndBalances) {
   session.set_material("steel", 14, 7900.0, 480.0, 1.2e-3, 4e-4, 293.15);
   const SourceResult src = session.add_moving_heat_source("laser", 50, {0.004, 0.005, 0.003}, {0.006, 0, 0}, 0.001, 0.0005,
                                                     "-z", 0, Real(1.5));
-  EXPECT_NEAR(src.discrete_power, 50, 2.5);   // within 5 % on this voxel size
-  ASSERT_TRUE(src.path_end.has_value());
-  EXPECT_NEAR((*src.path_end)[0], 0.013, 1e-12);
+  EXPECT_NEAR(src.m_discretePower, 50, 2.5);  // within 5 % on this voxel size
+  ASSERT_TRUE(src.m_pathEnd.has_value());
+  EXPECT_NEAR((*src.m_pathEnd)[0], 0.013, 1e-12);
   session.fix_temperature("bottom", 293.15);
   session.add_convection("top", 20, 293.15);
   session.add_convection("bolt_hole", 10, 293.15);
   const SolveResult result = session.solve_transient(2, 0.05, 10);
-  EXPECT_GT(result.max_temperature, 400);
-  EXPECT_LE(result.time_of_max_temperature, 1.5 + 1e-12);
+  EXPECT_GT(result.m_maxTemperature, 400);
+  EXPECT_LE(result.m_timeOfMaxTemperature, 1.5 + 1e-12);
   const EnergyBalanceResult mid = session.query_energy_balance(Real(1.0));
-  EXPECT_NEAR(mid.generated, src.discrete_power, 1.0);   // source has moved; still about the same power
-  EXPECT_LT(mid.relative_imbalance, 1e-6);
-  EXPECT_LT(session.query_energy_balance().relative_imbalance, 1e-6);
-  EXPECT_EQ(session.query_energy_balance().generated, 0);          // source off after 1.5 s
+  EXPECT_NEAR(mid.m_generated, src.m_discretePower, 1.0);  // source has moved; still about the same power
+  EXPECT_LT(mid.m_relativeImbalance, 1e-6);
+  EXPECT_LT(session.query_energy_balance().m_relativeImbalance, 1e-6);
+  EXPECT_EQ(session.query_energy_balance().m_generated, 0);        // source off after 1.5 s
 }
 
 TEST(Session, MovingSourceOffThePartWarns) {
@@ -151,8 +151,8 @@ TEST(Session, MovingSourceOffThePartWarns) {
   session.set_material("m", 14);
   // start_point 3 mm below the top while heating downwards: most of the layer lies outside.
   const SourceResult src = session.add_moving_heat_source("laser", 50, {0.005, 0.005, 0.0}, {0.001, 0, 0}, 0.001, 0.0005);
-  ASSERT_FALSE(src.warnings.empty());
-  EXPECT_NE(src.warnings.back().find("depth_direction"), std::string::npos);
+  ASSERT_FALSE(src.m_warnings.empty());
+  EXPECT_NE(src.m_warnings.back().find("depth_direction"), std::string::npos);
 }
 
 TEST(Session, DefineSurfaceSelections) {
@@ -160,22 +160,22 @@ TEST(Session, DefineSurfaceSelections) {
   session.create_voxel_grid({0.02, 0.01, 0.002}, 0.001);
   session.set_material("m", 100);
   const SurfaceResult pad = session.define_surface("pad", "box", "top", Point{0, 0, 0}, Point{0.005, 0.01, 0.01});
-  EXPECT_NEAR(pad.area, 5e-5, 1e-15);
-  EXPECT_NEAR(pad.normal[2], 1, 1e-12);
+  EXPECT_NEAR(pad.m_area, 5e-5, 1e-15);
+  EXPECT_NEAR(pad.m_normal[2], 1, 1e-12);
   const SurfaceResult mid = session.define_surface("mid_plane", "plane", "exterior", {}, {}, std::string("x"), Real(0.02));
-  EXPECT_NEAR(mid.area, 2e-5, 1e-15);   // the x = 0.02 end face
+  EXPECT_NEAR(mid.m_area, 2e-5, 1e-15);  // the x = 0.02 end face
   const SurfaceResult up = session.define_surface("upward", "normal", "exterior", {}, {}, {}, {}, Point{0, 0, 1});
-  EXPECT_NEAR(up.area, 2e-4, 1e-15);
+  EXPECT_NEAR(up.m_area, 2e-4, 1e-15);
   const SurfaceResult spot = session.define_surface("spot", "near_point", "top", {}, {}, {}, {}, {}, 1, Point{0.01, 0.005, 0.002},
                                               Real(0.0011));
-  EXPECT_EQ(spot.faces, 4);
+  EXPECT_EQ(spot.m_faces, 4);
   // Conditions on a user surface, and the surface survives a geometry change.
   session.fix_temperature("pad", 350);
   session.fix_temperature("right", 300);
   session.subtract_box("notch", {0.012, 0.0, 0.0}, {0.013, 0.003, 0.002});
   session.solve_steady();
-  EXPECT_NEAR(*session.query_temperature("max").value, 350, 1e-9);
-  EXPECT_NEAR(session.query_heat_flow("pad").heat_flow, -session.query_heat_flow("right").heat_flow, 1e-9);
+  EXPECT_NEAR(*session.query_temperature("max").m_value, 350, 1e-9);
+  EXPECT_NEAR(session.query_heat_flow("pad").m_heatFlow, -session.query_heat_flow("right").m_heatFlow, 1e-9);
 }
 
 TEST(Session, DescribeModelListsSurfacesAndConditions) {
@@ -185,17 +185,17 @@ TEST(Session, DescribeModelListsSurfacesAndConditions) {
   session.set_material("steel", 14);
   session.add_convection("top", 20, 293.15);
   const ModelDescription description = session.describe_model();
-  EXPECT_EQ(description.elements, 40 * 20 * 6 - cut.removed_voxels);
-  EXPECT_EQ(cut.removed_voxels % 6, 0);   // a through hole removes the same voxels in every layer
+  EXPECT_EQ(description.m_elements, 40 * 20 * 6 - cut.m_removedVoxels);
+  EXPECT_EQ(cut.m_removedVoxels % 6, 0);  // a through hole removes the same voxels in every layer
   auto find = [&](const std::string& name) {
-    return std::find_if(description.surfaces.begin(), description.surfaces.end(), [&](const SurfaceResult& result) { return result.name == name; });
+    return std::find_if(description.m_surfaces.begin(), description.m_surfaces.end(), [&](const SurfaceResult& result) { return result.m_name == name; });
   };
-  ASSERT_NE(find("bolt_hole"), description.surfaces.end());
-  ASSERT_NE(find("zmax"), description.surfaces.end());
-  EXPECT_EQ(find("zmax")->aliases, std::vector<std::string>{"top"});
-  ASSERT_EQ(description.boundary_conditions.size(), 1u);
-  EXPECT_NE(description.boundary_conditions[0].find("convection"), std::string::npos);
-  EXPECT_EQ(description.results, "none");
+  ASSERT_NE(find("bolt_hole"), description.m_surfaces.end());
+  ASSERT_NE(find("zmax"), description.m_surfaces.end());
+  EXPECT_EQ(find("zmax")->m_aliases, std::vector<std::string>{"top"});
+  ASSERT_EQ(description.m_boundaryConditions.size(), 1u);
+  EXPECT_NE(description.m_boundaryConditions[0].find("convection"), std::string::npos);
+  EXPECT_EQ(description.m_results, "none");
 }
 
 TEST(Session, ErrorsTellTheModelWhatToDo) {
@@ -205,7 +205,7 @@ TEST(Session, ErrorsTellTheModelWhatToDo) {
   session.create_voxel_grid({0.02, 0.01, 0.003}, 0.001);
   expectError([&] { session.fix_temperature("topp", 300); }, "Unknown surface 'topp'. Available:");
   expectError([&] { session.fix_temperature("top", -20); }, "kelvin");
-  EXPECT_FALSE(session.fix_temperature("top", 20).warnings.empty());   // plausible Celsius mix-up
+  EXPECT_FALSE(session.fix_temperature("top", 20).m_warnings.empty());  // plausible Celsius mix-up
   expectError([&] { session.solve_steady(); }, "no material defined");
   session.set_material("m", 10);
   session.remove_condition("top");
@@ -242,7 +242,7 @@ TEST(Session, ExportWritesStepsAndCollection) {
   const auto dir = std::filesystem::temp_directory_path() / "fem3d_session_test";
   std::filesystem::remove_all(dir);
   const ExportResult result = session.export_vtk((dir / "bar").string());
-  ASSERT_EQ(result.files.size(), 4u);   // t = 0, 0.5, 1 and the .pvd
-  for (const auto& file : result.files) EXPECT_TRUE(std::filesystem::exists(file)) << file;
+  ASSERT_EQ(result.m_files.size(), 4u);  // t = 0, 0.5, 1 and the .pvd
+  for (const auto& file : result.m_files) EXPECT_TRUE(std::filesystem::exists(file)) << file;
   std::filesystem::remove_all(dir);
 }

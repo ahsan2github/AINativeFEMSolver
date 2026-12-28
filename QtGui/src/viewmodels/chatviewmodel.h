@@ -38,11 +38,11 @@ signals:
 
 private:
     struct Item {
-        Kind kind;
-        QString text;
-        QString detail;
-        bool finished = true;
-        bool failed = false;
+        Kind m_kind;
+        QString m_text;
+        QString m_detail;
+        bool m_finished = true;
+        bool m_failed = false;
     };
     void append(Item item);
     void changed(int row);

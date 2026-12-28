@@ -47,9 +47,9 @@ int main(int argc, char *argv[])
     }
     // The view models are destroyed first, so the core must stop calling them.
     agent.stop();
-    llama.onStateChanged = nullptr;
-    solver.onStateChanged = solver.onModelChanged = solver.onBusyChanged = solver.onGeometryChanged = nullptr;
-    solver.onActivity = nullptr;
+    llama.m_onStateChanged = nullptr;
+    solver.m_onStateChanged = solver.m_onModelChanged = solver.m_onBusyChanged = solver.m_onGeometryChanged = nullptr;
+    solver.m_onActivity = nullptr;
     solver.stop();
     llama.stop();
     return result;

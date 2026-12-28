@@ -15,11 +15,11 @@
 namespace fem3d {
 
 struct MaterialRecord {
-  Material material;
-  bool hasDensity = false;               // material.density is a placeholder when false
-  std::vector<std::string> aliases;
-  std::string description, source;
-  std::vector<std::string> warnings;     // plausible but suspicious data, passed on when it is used
+  Material m_material;
+  bool m_hasDensity = false;             // material.density is a placeholder when false
+  std::vector<std::string> m_aliases;
+  std::string m_description, m_source;
+  std::vector<std::string> m_warnings;   // plausible but suspicious data, passed on when it is used
   std::string text() const;              // one-line summary of the properties
 };
 
@@ -32,13 +32,13 @@ class MaterialLibrary {
   static MaterialLibrary fromFile(const std::string& path);   // UTF-8 path
   static MaterialLibrary fromJson(const std::string& json, const std::string& origin = "materials");
 
-  const std::vector<MaterialRecord>& records() const { return records_; }   // in file order
+  const std::vector<MaterialRecord>& records() const { return m_records; }  // in file order
   const MaterialRecord* find(const std::string& nameOrAlias) const;         // nullptr if unknown
   // Throws with the list of available names if unknown.
   const MaterialRecord& get(const std::string& nameOrAlias) const;
 
  private:
-  std::vector<MaterialRecord> records_;
+  std::vector<MaterialRecord> m_records;
 };
 
 }  // namespace fem3d

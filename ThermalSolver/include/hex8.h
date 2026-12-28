@@ -12,15 +12,15 @@ class Hex8 final : public Element {
   int vtkCellType() const override { return 12; }
 
   void shape(const Vec3& xi, ElemVec& N, ShapeGrad& dN) const override;
-  const QuadRule& volumeRule() const override { return volRule_; }
+  const QuadRule& volumeRule() const override { return m_volRule; }
   Vec3 center() const override { return Vec3::Zero(); }
   bool inside(const Vec3& xi, Real tol) const override { return (xi.array().abs() <= 1 + tol).all(); }
 
   int numFaces() const override { return 6; }
   int faceCorners(int) const override { return 4; }
-  const std::vector<int>& faceNodes(int f) const override { return faces_[f]; }
+  const std::vector<int>& faceNodes(int f) const override { return m_faces[f]; }
   void faceShape(int f, const Vec2& st, ElemVec& N, FaceGrad& dN) const override;
-  const QuadRule& faceRule(int) const override { return faceRule_; }
+  const QuadRule& faceRule(int) const override { return m_faceRule; }
 
   // Reference corner coordinates of node a (each component is -1 or +1).
   static const Real kCorner[8][3];
@@ -28,8 +28,8 @@ class Hex8 final : public Element {
   enum FaceId { kXmin = 0, kXmax, kYmin, kYmax, kZmin, kZmax };
 
  private:
-  QuadRule volRule_, faceRule_;
-  std::vector<std::vector<int>> faces_;
+  QuadRule m_volRule, m_faceRule;
+  std::vector<std::vector<int>> m_faces;
 };
 
 // Shared immutable instance.

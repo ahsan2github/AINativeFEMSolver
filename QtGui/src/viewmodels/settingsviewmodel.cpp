@@ -13,8 +13,8 @@ static_assert(int(SolverService::State::Connecting) == SettingsViewModel::Starti
 SettingsViewModel::SettingsViewModel(SolverService &solver, LlamaServer &llama, QObject *parent)
     : QObject(parent), m_solver(solver), m_llama(llama)
 {
-    m_llama.onStateChanged = [this] { emit llmChanged(); };
-    m_solver.onStateChanged = [this] { emit solverChanged(); };
+    m_llama.m_onStateChanged = [this] { emit llmChanged(); };
+    m_solver.m_onStateChanged = [this] { emit solverChanged(); };
     const auto servers = findLlamaServers(QDir::homePath().toStdString());
     if (!servers.empty())
         m_defaultServer = QString::fromStdString(servers.front());
@@ -25,18 +25,18 @@ void SettingsViewModel::findModels()
 {
     m_models.clear();
     for (const ModelFile &model : workbench::findModels(QDir::homePath().toStdString()))
-        m_models << QVariantMap{{"name", QString::fromStdString(model.name)}, {"path", QString::fromStdString(model.path)},
-                                {"size", tr("%1 GB").arg(double(model.bytes) / 1e9, 0, 'f', 1)}};
+        m_models << QVariantMap{{"name", QString::fromStdString(model.m_name)}, {"path", QString::fromStdString(model.m_path)},
+                                {"size", tr("%1 GB").arg(double(model.m_bytes) / 1e9, 0, 'f', 1)}};
     emit modelsChanged();
 }
 
 void SettingsViewModel::loadModel()
 {
     LlamaOptions options;
-    options.serverPath = serverPath().toStdString();
-    options.modelPath = modelPath().toStdString();
-    options.contextSize = contextSize();
-    options.thinking = thinking();
+    options.m_serverPath = serverPath().toStdString();
+    options.m_modelPath = modelPath().toStdString();
+    options.m_contextSize = contextSize();
+    options.m_thinking = thinking();
     m_llama.start(options);
 }
 

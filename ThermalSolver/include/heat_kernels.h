@@ -20,24 +20,24 @@ class DiffusionKernel final : public Kernel {
 class SourceKernel final : public Kernel {
  public:
   explicit SourceKernel(SpaceTimeFunction Q, std::vector<char> elemMask = {})
-      : Q_(std::move(Q)), mask_(std::move(elemMask)) {}
+      : m_Q(std::move(Q)), m_mask(std::move(elemMask)) {}
   std::string name() const override { return "Source"; }
   void add(const QpData& qp, ElemVec& Re, ElemMat& Ke) const override;
  private:
-  SpaceTimeFunction Q_;
-  std::vector<char> mask_;
+  SpaceTimeFunction m_Q;
+  std::vector<char> m_mask;
 };
 
 // Backward Euler capacity: R_a += N_a rho c(T) (T - T_old)/dt, consistent or lumped.
 class CapacityKernel final : public Kernel {
  public:
-  explicit CapacityKernel(bool lumped = false) : lumped_(lumped) {}
-  std::string name() const override { return lumped_ ? "Capacity(lumped)" : "Capacity"; }
+  explicit CapacityKernel(bool lumped = false) : m_lumped(lumped) {}
+  std::string name() const override { return m_lumped ? "Capacity(lumped)" : "Capacity"; }
   bool transientOnly() const override { return true; }
-  bool rowSumLumped() const override { return lumped_; }
+  bool rowSumLumped() const override { return m_lumped; }
   void add(const QpData& qp, ElemVec& Re, ElemMat& Ke) const override;
  private:
-  bool lumped_;
+  bool m_lumped;
 };
 
 }  // namespace fem3d

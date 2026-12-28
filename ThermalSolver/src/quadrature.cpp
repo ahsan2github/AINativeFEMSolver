@@ -29,8 +29,8 @@ QuadRule gaussLine(int n) {
       if (std::abs(dx) < 1e-16) break;
     }
     legendre(x);   // derivative at the converged root for the weight
-    rule.points.push_back(Vec3(-x, 0, 0));   // ascending order
-    rule.weights.push_back(2 / ((1 - x * x) * dp * dp));
+    rule.m_points.push_back(Vec3(-x, 0, 0));  // ascending order
+    rule.m_weights.push_back(2 / ((1 - x * x) * dp * dp));
   }
   return rule;
 }
@@ -40,8 +40,8 @@ QuadRule gaussQuad(int n) {
   QuadRule rule;
   for (int j = 0; j < n; ++j)
     for (int i = 0; i < n; ++i) {
-      rule.points.push_back(Vec3(line.points[i].x(), line.points[j].x(), 0));
-      rule.weights.push_back(line.weights[i] * line.weights[j]);
+      rule.m_points.push_back(Vec3(line.m_points[i].x(), line.m_points[j].x(), 0));
+      rule.m_weights.push_back(line.m_weights[i] * line.m_weights[j]);
     }
   return rule;
 }
@@ -52,8 +52,8 @@ QuadRule gaussHex(int n) {
   for (int k = 0; k < n; ++k)
     for (int j = 0; j < n; ++j)
       for (int i = 0; i < n; ++i) {
-        rule.points.push_back(Vec3(line.points[i].x(), line.points[j].x(), line.points[k].x()));
-        rule.weights.push_back(line.weights[i] * line.weights[j] * line.weights[k]);
+        rule.m_points.push_back(Vec3(line.m_points[i].x(), line.m_points[j].x(), line.m_points[k].x()));
+        rule.m_weights.push_back(line.m_weights[i] * line.m_weights[j] * line.m_weights[k]);
       }
   return rule;
 }
@@ -62,8 +62,8 @@ QuadRule triRule(int degree) {
   QuadRule rule;
   auto orbit = [&rule](Real a, Real w) {   // (a, a), (1-2a, a), (a, 1-2a)
     for (const Vec3& p : {Vec3(a, a, 0), Vec3(1 - 2 * a, a, 0), Vec3(a, 1 - 2 * a, 0)}) {
-      rule.points.push_back(p);
-      rule.weights.push_back(w);
+      rule.m_points.push_back(p);
+      rule.m_weights.push_back(w);
     }
   };
   if (degree == 2) {
@@ -80,8 +80,8 @@ QuadRule triRule(int degree) {
 QuadRule tetRule(int degree) {
   QuadRule rule;
   auto add = [&rule](const Vec3& p, Real w) {
-    rule.points.push_back(p);
-    rule.weights.push_back(w);
+    rule.m_points.push_back(p);
+    rule.m_weights.push_back(w);
   };
   auto orbit4 = [&](Real a, Real w) {   // three volume coordinates equal to a
     const Real b = 1 - 3 * a;
@@ -106,8 +106,8 @@ QuadRule prismRule() {
   QuadRule rule;
   for (int k = 0; k < line.size(); ++k)
     for (int i = 0; i < tri.size(); ++i) {
-      rule.points.push_back(Vec3(tri.points[i].x(), tri.points[i].y(), line.points[k].x()));
-      rule.weights.push_back(tri.weights[i] * line.weights[k]);
+      rule.m_points.push_back(Vec3(tri.m_points[i].x(), tri.m_points[i].y(), line.m_points[k].x()));
+      rule.m_weights.push_back(tri.m_weights[i] * line.m_weights[k]);
     }
   return rule;
 }
@@ -117,11 +117,11 @@ QuadRule pyramidRule() {
   const QuadRule twoPoint = gaussLine(2), threePoint = gaussLine(3);
   QuadRule rule;
   for (int k = 0; k < threePoint.size(); ++k) {
-    const Real z = 0.5 * (1 + threePoint.points[k].x()), s = 1 - z;
+    const Real z = 0.5 * (1 + threePoint.m_points[k].x()), s = 1 - z;
     for (int j = 0; j < twoPoint.size(); ++j)
       for (int i = 0; i < twoPoint.size(); ++i) {
-        rule.points.push_back(Vec3(twoPoint.points[i].x() * s, twoPoint.points[j].x() * s, z));
-        rule.weights.push_back(0.5 * threePoint.weights[k] * s * s * twoPoint.weights[i] * twoPoint.weights[j]);
+        rule.m_points.push_back(Vec3(twoPoint.m_points[i].x() * s, twoPoint.m_points[j].x() * s, z));
+        rule.m_weights.push_back(0.5 * threePoint.m_weights[k] * s * s * twoPoint.m_weights[i] * twoPoint.m_weights[j]);
       }
   }
   return rule;

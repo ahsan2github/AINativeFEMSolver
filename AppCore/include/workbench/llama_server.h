@@ -11,47 +11,47 @@
 namespace workbench {
 
 struct LlamaOptions {
-  std::string serverPath;
-  std::string modelPath;
-  int contextSize = 32768;
-  int gpuLayers = -1;          // -1: llama.cpp decides
-  bool thinking = true;
+  std::string m_serverPath;
+  std::string m_modelPath;
+  int m_contextSize = 32768;
+  int m_gpuLayers = -1;        // -1: llama.cpp decides
+  bool m_thinking = true;
 };
 
 class LlamaServer {
 public:
   enum class State { Stopped, Loading, Ready, Failed };
 
-  explicit LlamaServer(IPlatform& platform) : platform_(platform) {}
+  explicit LlamaServer(IPlatform& platform) : m_platform(platform) {}
   ~LlamaServer();
 
-  std::function<void()> onStateChanged;
+  std::function<void()> m_onStateChanged;
 
   void start(const LlamaOptions& options);
   void stop();
-  State state() const { return state_; }
-  const std::string& message() const { return message_; }
-  const ChatEndpoint& endpoint() const { return endpoint_; }
+  State state() const { return m_state; }
+  const std::string& message() const { return m_message; }
+  const ChatEndpoint& endpoint() const { return m_endpoint; }
 
 private:
   void poll(int triesLeft);
   void setState(State state, std::string message);
   void end();
 
-  IPlatform& platform_;
-  std::unique_ptr<IProcess> process_;
-  std::unique_ptr<IHttpCall> probe_;
-  std::shared_ptr<int> alive_;
-  State state_ = State::Stopped;
-  std::string message_;
-  std::string lastError_;
-  ChatEndpoint endpoint_;
+  IPlatform& m_platform;
+  std::unique_ptr<IProcess> m_process;
+  std::unique_ptr<IHttpCall> m_probe;
+  std::shared_ptr<int> m_alive;
+  State m_state = State::Stopped;
+  std::string m_message;
+  std::string m_lastError;
+  ChatEndpoint m_endpoint;
 };
 
 struct ModelFile {
-  std::string name;
-  std::string path;
-  unsigned long long bytes = 0;
+  std::string m_name;
+  std::string m_path;
+  unsigned long long m_bytes = 0;
 };
 
 // Finds GGUF chat models and llama-server programs that are already on this computer (LM Studio, Jan).

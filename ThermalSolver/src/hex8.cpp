@@ -7,9 +7,9 @@ namespace fem3d {
 const Real Hex8::kCorner[8][3] = {{-1, -1, -1}, {1, -1, -1}, {1, 1, -1}, {-1, 1, -1},
                                   {-1, -1, 1},  {1, -1, 1},  {1, 1, 1},  {-1, 1, 1}};
 
-Hex8::Hex8() : volRule_(gaussHex(2)), faceRule_(gaussQuad(2)) {
+Hex8::Hex8() : m_volRule(gaussHex(2)), m_faceRule(gaussQuad(2)) {
   // Each face lists its 4 nodes cyclically so that cross(dx/ds, dx/dt) is the outward normal.
-  faces_ = {{0, 4, 7, 3}, {1, 2, 6, 5}, {0, 1, 5, 4}, {3, 7, 6, 2}, {0, 3, 2, 1}, {4, 5, 6, 7}};
+  m_faces = {{0, 4, 7, 3}, {1, 2, 6, 5}, {0, 1, 5, 4}, {3, 7, 6, 2}, {0, 3, 2, 1}, {4, 5, 6, 7}};
 }
 
 void Hex8::shape(const Vec3& xi, ElemVec& N, ShapeGrad& dN) const {

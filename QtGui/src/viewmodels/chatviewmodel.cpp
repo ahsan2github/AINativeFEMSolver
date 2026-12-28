@@ -7,38 +7,38 @@ using namespace workbench;
 ChatViewModel::ChatViewModel(Agent &agent, LlamaServer &llama, QObject *parent)
     : QAbstractListModel(parent), m_agent(agent), m_llama(llama)
 {
-    m_agent.onThinking = [this](const std::string &) { setThinking(true); };
-    m_agent.onText = [this](const std::string &piece) {
+    m_agent.m_onThinking = [this](const std::string &) { setThinking(true); };
+    m_agent.m_onText = [this](const std::string &piece) {
         setThinking(false);
-        if (m_items.isEmpty() || m_items.last().kind != Assistant || m_items.last().finished)
+        if (m_items.isEmpty() || m_items.last().m_kind != Assistant || m_items.last().m_finished)
             append({Assistant, {}, {}, false});
-        m_items.last().text += QString::fromStdString(piece);
+        m_items.last().m_text += QString::fromStdString(piece);
         changed(int(m_items.size()) - 1);
     };
-    m_agent.onToolStarted = [this](const std::string &tool, const std::string &arguments) {
+    m_agent.m_onToolStarted = [this](const std::string &tool, const std::string &arguments) {
         setThinking(false);
         if (!m_items.isEmpty())
-            m_items.last().finished = true;
+            m_items.last().m_finished = true;
         append({Tool, QString::fromStdString(readableName(tool)), QString::fromStdString(arguments), false});
     };
-    m_agent.onToolFinished = [this](const std::string &, const ToolResult &result) {
+    m_agent.m_onToolFinished = [this](const std::string &, const ToolResult &result) {
         Item &item = m_items.last();
-        item.finished = true;
-        item.failed = !result.ok;
+        item.m_finished = true;
+        item.m_failed = !result.m_ok;
         QString reply;
-        if (result.ok) {
-            for (const ResultRow &row : resultRows(result.data))
-                reply += "\n" + QString::fromStdString(row.label + ": " + row.value);
+        if (result.m_ok) {
+            for (const ResultRow &row : resultRows(result.m_data))
+                reply += "\n" + QString::fromStdString(row.m_label + ": " + row.m_value);
         } else {
-            reply = "\n" + QString::fromStdString(result.text);
+            reply = "\n" + QString::fromStdString(result.m_text);
         }
-        item.detail += "\n" + reply;
+        item.m_detail += "\n" + reply;
         changed(int(m_items.size()) - 1);
     };
-    m_agent.onFinished = [this](const std::string &error) {
+    m_agent.m_onFinished = [this](const std::string &error) {
         setThinking(false);
         if (!m_items.isEmpty()) {
-            m_items.last().finished = true;
+            m_items.last().m_finished = true;
             changed(int(m_items.size()) - 1);
         }
         if (!error.empty())
@@ -75,11 +75,11 @@ QVariant ChatViewModel::data(const QModelIndex &index, int role) const
         return {};
     const Item &item = m_items[index.row()];
     switch (role) {
-    case KindRole: return item.kind;
-    case TextRole: return item.text;
-    case DetailRole: return item.detail;
-    case FinishedRole: return item.finished;
-    case FailedRole: return item.failed;
+    case KindRole: return item.m_kind;
+    case TextRole: return item.m_text;
+    case DetailRole: return item.m_detail;
+    case FinishedRole: return item.m_finished;
+    case FailedRole: return item.m_failed;
     default: return {};
     }
 }

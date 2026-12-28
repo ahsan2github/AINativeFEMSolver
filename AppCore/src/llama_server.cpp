@@ -60,48 +60,48 @@ std::vector<int> versionOf(const std::string& name) {
 }  // namespace
 
 LlamaServer::~LlamaServer() {
-  onStateChanged = nullptr;
+  m_onStateChanged = nullptr;
   end();
 }
 
 void LlamaServer::start(const LlamaOptions& options) {
   end();
   std::error_code ec;
-  if (!fs::is_regular_file(fs::u8path(options.serverPath), ec))
+  if (!fs::is_regular_file(fs::u8path(options.m_serverPath), ec))
     return setState(State::Failed, "Choose the llama-server program first.");
-  if (!fs::is_regular_file(fs::u8path(options.modelPath), ec))
+  if (!fs::is_regular_file(fs::u8path(options.m_modelPath), ec))
     return setState(State::Failed, "Choose a GGUF model file first.");
 
-  const int port = platform_.freeTcpPort();
-  endpoint_ = {};
-  endpoint_.baseUrl = "http://127.0.0.1:" + std::to_string(port);
-  endpoint_.apiKey = randomKey();       // other programs on this computer cannot use the model
-  endpoint_.thinking = options.thinking;
+  const int port = m_platform.freeTcpPort();
+  m_endpoint = {};
+  m_endpoint.m_baseUrl = "http://127.0.0.1:" + std::to_string(port);
+  m_endpoint.m_apiKey = randomKey();    // other programs on this computer cannot use the model
+  m_endpoint.m_thinking = options.m_thinking;
 
   ProcessSpec spec;
-  spec.program = options.serverPath;
-  spec.extraPath = libraryFolders(options.serverPath);
-  spec.arguments = {"--model", options.modelPath, "--host", "127.0.0.1", "--port", std::to_string(port),
-                    "--ctx-size", std::to_string(options.contextSize), "--parallel", "1", "--jinja", "--no-webui",
-                    "--api-key", endpoint_.apiKey};
-  if (options.gpuLayers >= 0) {
-    spec.arguments.push_back("--n-gpu-layers");
-    spec.arguments.push_back(std::to_string(options.gpuLayers));
+  spec.m_program = options.m_serverPath;
+  spec.m_extraPath = libraryFolders(options.m_serverPath);
+  spec.m_arguments = {"--model", options.m_modelPath, "--host", "127.0.0.1", "--port", std::to_string(port),
+                      "--ctx-size", std::to_string(options.m_contextSize), "--parallel", "1", "--jinja", "--no-webui",
+                      "--api-key", m_endpoint.m_apiKey};
+  if (options.m_gpuLayers >= 0) {
+    spec.m_arguments.push_back("--n-gpu-layers");
+    spec.m_arguments.push_back(std::to_string(options.m_gpuLayers));
   }
 
-  alive_ = std::make_shared<int>(0);
-  lastError_.clear();
-  process_ = platform_.createProcess();
-  process_->onErrorLine = [this](const std::string& line) {
-    if (lower(line).find("error") != std::string::npos) lastError_ = line;
+  m_alive = std::make_shared<int>(0);
+  m_lastError.clear();
+  m_process = m_platform.createProcess();
+  m_process->m_onErrorLine = [this](const std::string& line) {
+    if (lower(line).find("error") != std::string::npos) m_lastError = line;
   };
-  process_->onExit = [this](const std::string& reason) {
-    const std::string text = lastError_.empty() ? reason : lastError_;
+  m_process->m_onExit = [this](const std::string& reason) {
+    const std::string text = m_lastError.empty() ? reason : m_lastError;
     end();
     setState(State::Failed, "llama-server stopped: " + text);
   };
-  setState(State::Loading, "Loading " + utf8(fs::u8path(options.modelPath).filename()) + "...");
-  process_->start(spec);
+  setState(State::Loading, "Loading " + utf8(fs::u8path(options.m_modelPath).filename()) + "...");
+  m_process->start(spec);
   poll(kMaxPolls);
 }
 
@@ -111,24 +111,24 @@ void LlamaServer::stop() {
 }
 
 void LlamaServer::end() {
-  alive_.reset();
-  probe_.reset();
-  if (process_) {
-    process_->stop();
-    platform_.runLater(0, [old = std::shared_ptr<IProcess>(std::move(process_))] {});
+  m_alive.reset();
+  m_probe.reset();
+  if (m_process) {
+    m_process->stop();
+    m_platform.runLater(0, [old = std::shared_ptr<IProcess>(std::move(m_process))] {});
   }
 }
 
 void LlamaServer::poll(int triesLeft) {
-  platform_.runLater(kPollMs, [this, triesLeft, alive = std::weak_ptr<int>(alive_)] {
+  m_platform.runLater(kPollMs, [this, triesLeft, alive = std::weak_ptr<int>(m_alive)] {
     if (alive.expired()) return;
     if (triesLeft == 0) {
       end();
       return setState(State::Failed, "The model did not load within 5 minutes.");
     }
     HttpRequest request;
-    request.url = endpoint_.baseUrl + "/health";
-    probe_ = platform_.send(request, {nullptr, [this, triesLeft](int status, const std::string&) {
+    request.m_url = m_endpoint.m_baseUrl + "/health";
+    m_probe = m_platform.send(request, {nullptr, [this, triesLeft](int status, const std::string&) {
       if (status == 200) setState(State::Ready, {});
       else poll(triesLeft - 1);          // 503 while loading, 0 before it listens
     }});
@@ -136,9 +136,9 @@ void LlamaServer::poll(int triesLeft) {
 }
 
 void LlamaServer::setState(State state, std::string message) {
-  state_ = state;
-  message_ = std::move(message);
-  if (onStateChanged) onStateChanged();
+  m_state = state;
+  m_message = std::move(message);
+  if (m_onStateChanged) m_onStateChanged();
 }
 
 std::vector<ModelFile> findModels(const std::string& home, const std::string& extraFolder) {
@@ -148,15 +148,15 @@ std::vector<ModelFile> findModels(const std::string& home, const std::string& ex
   collectModels(homeFolder / "AppData/Roaming/Jan/data/llamacpp/models", models);
   if (!extraFolder.empty()) collectModels(fs::u8path(extraFolder), models);
   std::sort(models.begin(), models.end(), [](const ModelFile& left, const ModelFile& right) {
-    return std::make_pair(lower(left.name), left.path) < std::make_pair(lower(right.name), right.path);
+    return std::make_pair(lower(left.m_name), left.m_path) < std::make_pair(lower(right.m_name), right.m_path);
   });
   models.erase(std::unique(models.begin(), models.end(),
-                           [](const ModelFile& left, const ModelFile& right) { return left.path == right.path; }), models.end());
+                           [](const ModelFile& left, const ModelFile& right) { return left.m_path == right.m_path; }), models.end());
   return models;
 }
 
 std::vector<std::string> findLlamaServers(const std::string& home) {
-  struct Candidate { int rank; std::vector<int> version; std::string path; };
+  struct Candidate { int m_rank; std::vector<int> m_version; std::string m_path; };
   std::vector<Candidate> found;
   std::error_code ec;
   fs::directory_iterator it(fs::u8path(home) / ".lmstudio/extensions/backends", ec), end;
@@ -170,10 +170,10 @@ std::vector<std::string> findLlamaServers(const std::string& home) {
     }
   }
   std::sort(found.begin(), found.end(), [](const Candidate& left, const Candidate& right) {
-    return std::tie(left.rank, left.version) > std::tie(right.rank, right.version);
+    return std::tie(left.m_rank, left.m_version) > std::tie(right.m_rank, right.m_version);
   });
   std::vector<std::string> paths;
-  for (Candidate& candidate : found) paths.push_back(std::move(candidate.path));
+  for (Candidate& candidate : found) paths.push_back(std::move(candidate.m_path));
   return paths;
 }
 

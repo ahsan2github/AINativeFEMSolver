@@ -15,7 +15,7 @@
 - **GoogleTest**: Pair any new algorithm, solver, or data structure with unit tests covering edge cases, boundary conditions, and analytical/known benchmarks.
 
 ## 4. Code Structure & Output Format
-- **Descriptive Naming**: Do not use single-character variable names (e.g., use `rowIndex`, `colIndex`, `nodeIdx`, `displacement`, `residual` instead of `i`, `j`, `n`, `u`, `r`). Even in loop counters and math translations, prioritize self-documenting names. Private member variables must use a single leading underscore (e.g., `_stiffnessMatrix`, `_tolerance`), never a trailing underscore.
+- **Descriptive Naming**: Do not use single-character variable names (e.g., use `rowIndex`, `colIndex`, `nodeIdx`, `displacement`, `residual` instead of `i`, `j`, `n`, `u`, `r`). Even in loop counters and math translations, prioritize self-documenting names. Every member variable, private or public, in classes and in structs, is named `m_variableName` (e.g., `m_stiffnessMatrix`, `m_tolerance`), without a leading or trailing underscore; physical symbols keep their capital (`m_T`). Exceptions: static constants (`kMaxTurns`) and enum values. Names in Python and JSON have no `m_`.
 - **Complete & Compilable**: Always provide full, self-contained, runnable code snippets rather than high-level pseudocode or `// ... rest of code` placeholders.
 - **First-Principles Clarity**: Briefly explain the mathematical formulation, memory layout, or algorithmic complexity ($O(\cdot)$) before presenting the implementation when building solvers or data structures.
 - **No Unrequested Changes**: When modifying existing code, preserve existing architecture, naming conventions, and comments. Only change what is required for the task.

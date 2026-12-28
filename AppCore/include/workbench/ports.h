@@ -13,34 +13,34 @@
 namespace workbench {
 
 struct ProcessSpec {
-  std::string program;
-  std::vector<std::string> arguments;
-  std::string workingDirectory;
-  std::vector<std::string> extraPath;             // folders put in front of PATH, for the child's DLLs
+  std::string m_program;
+  std::vector<std::string> m_arguments;
+  std::string m_workingDirectory;
+  std::vector<std::string> m_extraPath;           // folders put in front of PATH, for the child's DLLs
 };
 
 // A child process that talks in lines of UTF-8 text. Destroying it ends the process.
 class IProcess {
 public:
   virtual ~IProcess() = default;
-  std::function<void(const std::string&)> onOutputLine;
-  std::function<void(const std::string&)> onErrorLine;
-  std::function<void(const std::string& reason)> onExit;   // also when it could not be started
+  std::function<void(const std::string&)> m_onOutputLine;
+  std::function<void(const std::string&)> m_onErrorLine;
+  std::function<void(const std::string& reason)> m_onExit;  // also when it could not be started
   virtual void start(const ProcessSpec& spec) = 0;
   virtual void writeLine(const std::string& line) = 0;
-  virtual void stop() = 0;                        // closes stdin, then kills if needed; onExit is not called
+  virtual void stop() = 0;                        // closes stdin, then kills if needed; m_onExit is not called
 };
 
 struct HttpRequest {
-  std::string method = "GET";
-  std::string url;
-  std::map<std::string, std::string> headers;
-  std::string body;
+  std::string m_method = "GET";
+  std::string m_url;
+  std::map<std::string, std::string> m_headers;
+  std::string m_body;
 };
 
 struct HttpHandlers {
-  std::function<void(const std::string& bytes)> onData;              // body, as it arrives
-  std::function<void(int status, const std::string& error)> onDone;  // exactly once; status 0: no connection
+  std::function<void(const std::string& bytes)> m_onData;            // body, as it arrives
+  std::function<void(int status, const std::string& error)> m_onDone;  // exactly once; status 0: no connection
 };
 
 // A request in flight. Destroying it aborts the request, and no handler is called any more.

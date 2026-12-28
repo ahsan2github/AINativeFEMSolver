@@ -13,10 +13,10 @@ namespace workbench {
 enum class Origin { User, Assistant };
 
 struct Activity {
-  Origin origin = Origin::User;
-  std::string tool;
-  Json arguments;
-  ToolResult result;
+  Origin m_origin = Origin::User;
+  std::string m_tool;
+  Json m_arguments;
+  ToolResult m_result;
 };
 
 class SolverService {
@@ -25,29 +25,29 @@ public:
 
   explicit SolverService(IPlatform& platform);
 
-  std::function<void()> onStateChanged;
-  std::function<void()> onModelChanged;                    // model() or modelMessage() is new
-  std::function<void()> onGeometryChanged;                 // geometryFile() or geometryMessage() is new
-  std::function<void()> onBusyChanged;
-  std::function<void(const Activity&)> onActivity;         // a tool call has finished
+  std::function<void()> m_onStateChanged;
+  std::function<void()> m_onModelChanged;                  // model() or modelMessage() is new
+  std::function<void()> m_onGeometryChanged;               // geometryFile() or geometryMessage() is new
+  std::function<void()> m_onBusyChanged;
+  std::function<void(const Activity&)> m_onActivity;       // a tool call has finished
 
   void start(const ProcessSpec& server);
   void stop();
-  State state() const { return state_; }
-  const std::string& message() const { return message_; }
-  const std::string& instructions() const { return client_.instructions(); }
-  bool busy() const { return running_ > 0; }
+  State state() const { return m_state; }
+  const std::string& message() const { return m_message; }
+  const std::string& instructions() const { return m_client.instructions(); }
+  bool busy() const { return m_running > 0; }
 
   // Runs a tool on the current model. 'done' runs once, after model() has been brought up to date.
   void run(const std::string& tool, Json arguments, Origin origin, McpClient::ToolCallback done = {});
 
-  const Json& model() const { return model_; }             // the last describe_model result; null without a model
-  const std::string& modelMessage() const { return modelMessage_; }   // what to do next while there is no model
+  const Json& model() const { return m_model; }            // the last describe_model result; null without a model
+  const std::string& modelMessage() const { return m_modelMessage; }  // what to do next while there is no model
   // The shape of the current model for a 3D view, in mm: a .brep or .obj file, valid until the next change.
   // Empty: there is nothing to show; geometryMessage() may say why.
-  const std::string& geometryFile() const { return geometryFile_; }
-  const std::string& geometryMessage() const { return geometryMessage_; }
-  const std::vector<Activity>& activities() const { return activities_; }
+  const std::string& geometryFile() const { return m_geometryFile; }
+  const std::string& geometryMessage() const { return m_geometryMessage; }
+  const std::vector<Activity>& activities() const { return m_activities; }
 
   // Tool definitions without model_id; surface and solid arguments list the names that exist now.
   std::vector<ToolDefinition> tools() const;
@@ -67,19 +67,19 @@ private:
   void changeRunning(int by);
   ToolDefinition adapt(ToolDefinition definition) const;
 
-  McpClient client_;
-  State state_ = State::Stopped;
-  std::string message_;
-  std::string modelId_;
-  Json model_;
-  std::string modelMessage_;
-  std::vector<Activity> activities_;
-  int running_ = 0;
-  std::string geometryFile_, geometryMessage_;
-  long long geometryRevision_ = -1;
-  bool geometryAsked_ = false;                             // an export is on its way ...
-  bool geometryStale_ = false;                             // ... but the model has changed since
-  int connection_ = 0;                                     // tells late replies of an earlier server apart
+  McpClient m_client;
+  State m_state = State::Stopped;
+  std::string m_message;
+  std::string m_modelId;
+  Json m_model;
+  std::string m_modelMessage;
+  std::vector<Activity> m_activities;
+  int m_running = 0;
+  std::string m_geometryFile, m_geometryMessage;
+  long long m_geometryRevision = -1;
+  bool m_geometryAsked = false;                            // an export is on its way ...
+  bool m_geometryStale = false;                            // ... but the model has changed since
+  int m_connection = 0;                                    // tells late replies of an earlier server apart
 };
 
 // How to start the MCP server of the solver in the FEM3D folder 'root'. An empty 'python' means: the interpreter the

@@ -7,34 +7,34 @@
 namespace fem3d {
 
 struct QpData {
-  Index elem = 0;
-  int nen = 0;
-  ElemVec N;          // shape functions at the point (nen)
-  ShapeGrad B;        // physical gradients, row a = grad N_a  (nen x 3)
-  Real JxW = 0;       // det J * weight: the volume this point represents
-  Vec3 x;             // physical position
-  Real T = 0;         // current temperature
-  Real Told = 0;      // temperature at the previous time step
-  Vec3 gradT;
-  const ElemVec* Te = nullptr;      // nodal temperatures of the element (current)
-  const ElemVec* TeOld = nullptr;   // nodal temperatures of the element (previous step)
-  const Material* mat = nullptr;
-  Real k = 0, dkdT = 0;             // conductivity and derivative at T
-  Real rhoC = 0, rhoDcdT = 0;       // rho*c(T) and rho*dc/dT at T (transient only)
-  Real t = 0, dt = 0;               // time and step (dt <= 0: steady)
-  bool fullTangent = true;          // false: Picard (drop d/dT terms)
+  Index m_elem = 0;
+  int m_nen = 0;
+  ElemVec m_N;        // shape functions at the point (nen)
+  ShapeGrad m_B;      // physical gradients, row a = grad N_a  (nen x 3)
+  Real m_JxW = 0;     // det J * weight: the volume this point represents
+  Vec3 m_x;           // physical position
+  Real m_T = 0;       // current temperature
+  Real m_Told = 0;    // temperature at the previous time step
+  Vec3 m_gradT;
+  const ElemVec* m_Te = nullptr;    // nodal temperatures of the element (current)
+  const ElemVec* m_TeOld = nullptr;  // nodal temperatures of the element (previous step)
+  const Material* m_mat = nullptr;
+  Real m_k = 0, m_dkdT = 0;         // conductivity and derivative at T
+  Real m_rhoC = 0, m_rhoDcdT = 0;   // rho*c(T) and rho*dc/dT at T (transient only)
+  Real m_t = 0, m_dt = 0;           // time and step (dt <= 0: steady)
+  bool m_fullTangent = true;        // false: Picard (drop d/dT terms)
 };
 
 struct FaceQpData {
-  Index elem = 0;
-  int nfn = 0;
-  ElemVec N;          // face shape functions (nfn)
-  Real JxW = 0;       // surface Jacobian * weight: the area this point represents
-  Vec3 x;
-  Vec3 normal;        // unit outward normal
-  Real T = 0;
-  Real t = 0;
-  bool fullTangent = true;
+  Index m_elem = 0;
+  int m_nfn = 0;
+  ElemVec m_N;        // face shape functions (nfn)
+  Real m_JxW = 0;     // surface Jacobian * weight: the area this point represents
+  Vec3 m_x;
+  Vec3 m_normal;      // unit outward normal
+  Real m_T = 0;
+  Real m_t = 0;
+  bool m_fullTangent = true;
 };
 
 }  // namespace fem3d

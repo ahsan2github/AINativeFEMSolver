@@ -13,20 +13,20 @@ namespace workbench {
 enum class FieldKind { Text, Number, Integer, Boolean, Choice, NumberList };
 
 struct FormField {
-  std::string name;
-  std::string label;
-  std::string description;
-  FieldKind kind = FieldKind::Text;
-  bool required = false;
-  std::string defaultText;
-  std::vector<std::string> choices;
-  int count = 0;               // NumberList: exact number of values; 0: any
+  std::string m_name;
+  std::string m_label;
+  std::string m_description;
+  FieldKind m_kind = FieldKind::Text;
+  bool m_required = false;
+  std::string m_defaultText;
+  std::vector<std::string> m_choices;
+  int m_count = 0;             // NumberList: exact number of values; 0: any
 };
 
 struct FormResult {
-  Json arguments = Json::object();
-  std::map<std::string, std::string> errors;      // field name -> what is wrong
-  bool ok() const { return errors.empty(); }
+  Json m_arguments = Json::object();
+  std::map<std::string, std::string> m_errors;    // field name -> what is wrong
+  bool ok() const { return m_errors.empty(); }
 };
 
 std::vector<FormField> formFields(const ToolDefinition& tool);
@@ -35,8 +35,8 @@ FormResult readForm(const std::vector<FormField>& fields, const std::map<std::st
 std::string readableName(const std::string& identifier);        // "voxel_size" -> "Voxel size"
 
 struct ResultRow {
-  std::string label;
-  std::string value;
+  std::string m_label;
+  std::string m_value;
 };
 std::vector<ResultRow> resultRows(const Json& result);
 

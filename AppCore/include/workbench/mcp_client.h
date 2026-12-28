@@ -13,16 +13,16 @@
 namespace workbench {
 
 struct ToolDefinition {
-  std::string name;
-  std::string description;
-  Json inputSchema;
-  bool readOnly = false;
+  std::string m_name;
+  std::string m_description;
+  Json m_inputSchema;
+  bool m_readOnly = false;
 };
 
 struct ToolResult {
-  bool ok = false;
-  Json data;                 // structuredContent when ok
-  std::string text;          // what the server wrote; the error message when !ok
+  bool m_ok = false;
+  Json m_data;               // structuredContent when ok
+  std::string m_text;        // what the server wrote; the error message when !ok
 };
 
 class McpClient {
@@ -32,15 +32,15 @@ public:
   explicit McpClient(IPlatform& platform);
   ~McpClient();
 
-  std::function<void()> onReady;                               // connected, tools() is filled
-  std::function<void(const std::string& reason)> onFailed;     // could not connect, or the server died
-  std::function<void(const std::string&)> onServerLog;
+  std::function<void()> m_onReady;                             // connected, tools() is filled
+  std::function<void(const std::string& reason)> m_onFailed;   // could not connect, or the server died
+  std::function<void(const std::string&)> m_onServerLog;
 
   void start(const ProcessSpec& server);
   void stop();
-  bool ready() const { return ready_; }
-  const std::vector<ToolDefinition>& tools() const { return tools_; }
-  const std::string& instructions() const { return instructions_; }
+  bool ready() const { return m_ready; }
+  const std::vector<ToolDefinition>& tools() const { return m_tools; }
+  const std::string& instructions() const { return m_instructions; }
 
   // The callback runs exactly once, also if the server dies first.
   void callTool(const std::string& name, const Json& arguments, ToolCallback done);
@@ -54,16 +54,16 @@ private:
   void listTools(const std::string& cursor);
   void fail(const std::string& reason);
 
-  IPlatform& platform_;
-  std::unique_ptr<IProcess> process_;
-  std::shared_ptr<int> alive_;              // expires with each connection, so late timers do nothing
-  std::map<int, ReplyHandler> pending_;
-  int nextId_ = 1;
-  bool ready_ = false;
-  bool legacy_ = false;
-  std::vector<ToolDefinition> tools_;
-  std::string instructions_;
-  std::string lastLog_;
+  IPlatform& m_platform;
+  std::unique_ptr<IProcess> m_process;
+  std::shared_ptr<int> m_alive;             // expires with each connection, so late timers do nothing
+  std::map<int, ReplyHandler> m_pending;
+  int m_nextId = 1;
+  bool m_ready = false;
+  bool m_legacy = false;
+  std::vector<ToolDefinition> m_tools;
+  std::string m_instructions;
+  std::string m_lastLog;
 };
 
 }  // namespace workbench

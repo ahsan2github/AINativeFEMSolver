@@ -6,9 +6,9 @@
 
 namespace fem3d {
 
-Prism6::Prism6() : volRule_(prismRule()), triRule_(triRule(2)), quadRule_(gaussQuad(2)) {
+Prism6::Prism6() : m_volRule(prismRule()), m_triRule(triRule(2)), m_quadRule(gaussQuad(2)) {
   // Ordered so that cross(dx/ds, dx/dt) is the outward normal.
-  faces_ = {{0, 2, 1}, {3, 4, 5}, {0, 1, 4, 3}, {1, 2, 5, 4}, {2, 0, 3, 5}};
+  m_faces = {{0, 2, 1}, {3, 4, 5}, {0, 1, 4, 3}, {1, 2, 5, 4}, {2, 0, 3, 5}};
 }
 
 void Prism6::shape(const Vec3& xi, ElemVec& N, ShapeGrad& dN) const {

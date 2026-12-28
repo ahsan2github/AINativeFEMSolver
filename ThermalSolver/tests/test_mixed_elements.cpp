@@ -25,8 +25,8 @@ const char* label(Cells cells) {
 
 Problem heat(Mesh mesh, Real k = 2, bool lumped = false) {
   Problem problem;
-  problem.mesh = std::move(mesh);
-  problem.materials = {makeMaterial("m", constant(k), 3.0, constant(5.0))};
+  problem.m_mesh = std::move(mesh);
+  problem.m_materials = {makeMaterial("m", constant(k), 3.0, constant(5.0))};
   problem.addHeatKernels(lumped);
   return problem;
 }
@@ -48,24 +48,24 @@ Real exactT(const Vec3& x) { return std::sin(kPi * x[0]) * std::sin(kPi * x[1]) 
 
 Real mmsError(Cells kind, int n) {
   Problem problem = heat(cubeMesh(n, kind));
-  problem.kernels.push_back(std::make_shared<SourceKernel>([](const Vec3& x, Real) { return 6 * kPi * kPi * exactT(x); }));
-  problem.dirichlet.push_back({"exterior", value(0)});
+  problem.m_kernels.push_back(std::make_shared<SourceKernel>([](const Vec3& x, Real) { return 6 * kPi * kPi * exactT(x); }));
+  problem.m_dirichlet.push_back({"exterior", value(0)});
   SolverOptions options;
-  options.method = NonlinearMethod::Picard;   // linear problem: symmetric solver
-  const VecX T = HeatSolver(problem, options).solveSteady().T;
+  options.m_method = NonlinearMethod::Picard;  // linear problem: symmetric solver
+  const VecX T = HeatSolver(problem, options).solveSteady().m_T;
   Real l2 = 0;
   ElemVec N;
   ShapeGrad dN;
   ElemCoords Xe;
-  for (Index e = 0; e < problem.mesh.numElems(); ++e) {
-    const Element& el = problem.mesh.elem(e);
+  for (Index e = 0; e < problem.m_mesh.numElems(); ++e) {
+    const Element& el = problem.m_mesh.elem(e);
     const QuadRule rule = el.numNodes() == 8 ? gaussHex(4) : el.volumeRule();
-    problem.mesh.elementCoords(e, Xe);
+    problem.m_mesh.elementCoords(e, Xe);
     for (int g = 0; g < rule.size(); ++g) {
-      el.shape(rule.points[g], N, dN);
+      el.shape(rule.m_points[g], N, dN);
       Real d = -exactT(Xe.transpose() * N);
-      for (int a = 0; a < el.numNodes(); ++a) d += N[a] * T[problem.mesh.elemNodes(e)[a]];
-      l2 += d * d * (dN.transpose() * Xe).determinant() * rule.weights[g];
+      for (int a = 0; a < el.numNodes(); ++a) d += N[a] * T[problem.m_mesh.elemNodes(e)[a]];
+      l2 += d * d * (dN.transpose() * Xe).determinant() * rule.m_weights[g];
     }
   }
   return std::sqrt(l2);
@@ -79,7 +79,7 @@ TEST(Quadrature, TriangleAndTetrahedronRulesAreExactToTheirDegree) {
     for (int a = 0; a <= degree; ++a)
       for (int b = 0; a + b <= degree; ++b) {
         Real s = 0;
-        for (int g = 0; g < rule.size(); ++g) s += rule.weights[g] * monomial(rule.points[g], a, b, 0);
+        for (int g = 0; g < rule.size(); ++g) s += rule.m_weights[g] * monomial(rule.m_points[g], a, b, 0);
         EXPECT_NEAR(s, factorial(a) * factorial(b) / factorial(a + b + 2), 1e-14) << degree << ": " << a << b;
       }
   }
@@ -89,7 +89,7 @@ TEST(Quadrature, TriangleAndTetrahedronRulesAreExactToTheirDegree) {
       for (int b = 0; a + b <= degree; ++b)
         for (int c = 0; a + b + c <= degree; ++c) {
           Real s = 0;
-          for (int g = 0; g < rule.size(); ++g) s += rule.weights[g] * monomial(rule.points[g], a, b, c);
+          for (int g = 0; g < rule.size(); ++g) s += rule.m_weights[g] * monomial(rule.m_points[g], a, b, c);
           EXPECT_NEAR(s, factorial(a) * factorial(b) * factorial(c) / factorial(a + b + c + 3), 1e-15)
               << degree << ": " << a << b << c;
         }
@@ -145,7 +145,7 @@ TEST(MixedMesh, HasAllTypesAndAClosedSurface) {
     Vec3 closed = Vec3::Zero();
     for (const Face& face : mesh.faceSet("exterior")) closed += mesh.faceArea(face) * mesh.faceNormal(face);
     EXPECT_LT(closed.norm(), 1e-13) << label(cells);
-    EXPECT_NEAR(mesh.faceSetInfo("exterior").area, 6, 1e-12) << label(cells);
+    EXPECT_NEAR(mesh.faceSetInfo("exterior").m_area, 6, 1e-12) << label(cells);
     EXPECT_NEAR(nodalCapacity(heat(mesh), VecX::Zero(mesh.numNodes())).sum(), 15, 1e-11) << label(cells);   // rho c V
   }
 }
@@ -154,14 +154,14 @@ TEST(MixedMesh, LinearFieldIsReproducedOnDistortedElements) {
   auto exact = [](const Vec3& x, Real) { return 300 + 3 * x[0] - 2 * x[1] + 5 * x[2]; };
   for (Cells cells : kAll) {
     Problem problem = heat(cubeMesh(4, cells, 0.1));
-    problem.dirichlet.push_back({"exterior", exact});
-    const VecX T = HeatSolver(problem).solveSteady().T;
+    problem.m_dirichlet.push_back({"exterior", exact});
+    const VecX T = HeatSolver(problem).solveSteady().m_T;
     Real err = 0;
-    for (Index i = 0; i < T.size(); ++i) err = std::max(err, std::abs(T[i] - exact(problem.mesh.nodes[i], 0)));
+    for (Index i = 0; i < T.size(); ++i) err = std::max(err, std::abs(T[i] - exact(problem.m_mesh.m_nodes[i], 0)));
     EXPECT_LT(err, 1e-10) << label(cells);
     for (int i = 0; i < 200; ++i) {   // points spread over the cube, in every kind of element
       const Vec3 x(std::fmod(0.05 + 0.618034 * i, 1), std::fmod(0.11 + 0.754878 * i, 1), std::fmod(0.17 + 0.569840 * i, 1));
-      EXPECT_NEAR(interpolateAt(problem.mesh, T, x), exact(x, 0), 1e-6) << label(cells) << " at " << x.transpose();
+      EXPECT_NEAR(interpolateAt(problem.m_mesh, T, x), exact(x, 0), 1e-6) << label(cells) << " at " << x.transpose();
     }
     const MatX q = elementHeatFlux(problem, T);
     EXPECT_LT((q.rowwise() - Eigen::RowVector3d(-6, 4, -10)).cwiseAbs().maxCoeff(), 1e-9) << label(cells);
@@ -173,12 +173,12 @@ TEST(MixedMesh, FluxAndConvectionOnTrianglesAndQuadrilaterals) {
   const Real k = 2, q = 100, h = 25, Tinf = 300;
   for (Cells cells : kAll) {
     Problem problem = heat(cubeMesh(4, cells, 0.1), k);
-    problem.boundary.push_back({"xmin", std::make_shared<FluxBC>([q](const Vec3&, Real) { return q; })});
-    problem.boundary.push_back({"xmax", std::make_shared<ConvectionBC>(h, Tinf)});
-    const VecX T = HeatSolver(problem).solveSteady().T;
+    problem.m_boundary.push_back({"xmin", std::make_shared<FluxBC>([q](const Vec3&, Real) { return q; })});
+    problem.m_boundary.push_back({"xmax", std::make_shared<ConvectionBC>(h, Tinf)});
+    const VecX T = HeatSolver(problem).solveSteady().m_T;
     Real err = 0;
     for (Index i = 0; i < T.size(); ++i)
-      err = std::max(err, std::abs(T[i] - (Tinf + q / h + q / k * (1 - problem.mesh.nodes[i].x()))));
+      err = std::max(err, std::abs(T[i] - (Tinf + q / h + q / k * (1 - problem.m_mesh.m_nodes[i].x()))));
     EXPECT_LT(err, 1e-9) << label(cells);
   }
 }
@@ -198,11 +198,11 @@ TEST(MixedMesh, ConvergesAtTheExpectedOrder) {
 TEST(MixedMesh, TransientStoresTheHeatThatFlowsIn) {
   for (Cells cells : kAll) {
     Problem problem = heat(cubeMesh(4, cells, 0.1));
-    problem.boundary.push_back({"xmin", std::make_shared<FluxBC>([](const Vec3&, Real) { return 100.0; })});
+    problem.m_boundary.push_back({"xmin", std::make_shared<FluxBC>([](const Vec3&, Real) { return 100.0; })});
     TransientOptions opt;
-    opt.dt = 0.1;
-    opt.tEnd = 1;
-    const VecX T = HeatSolver(problem).solveTransient(opt).T;
+    opt.m_dt = 0.1;
+    opt.m_tEnd = 1;
+    const VecX T = HeatSolver(problem).solveTransient(opt).m_T;
     EXPECT_NEAR(nodalCapacity(problem, T).dot(T), 100, 1e-8) << label(cells);   // q A t = sum rho c T V
   }
 }
@@ -215,7 +215,7 @@ TEST(MixedMesh, LumpedCapacityIsRejectedOnlyForQuadraticTetrahedra) {
 
 TEST(MixedMesh, NonMatchingNeighboursAreReported) {
   Mesh mesh;
-  mesh.nodes = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}, {2, 0, 0}};
+  mesh.m_nodes = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}, {2, 0, 0}};
   const Index hex[8] = {0, 1, 2, 3, 4, 5, 6, 7}, tet[4] = {1, 8, 2, 6};   // triangle 1-2-6 on the quad 1-2-6-5
   mesh.addElement(hex8(), hex);
   EXPECT_EQ(mesh.exteriorFaces().size(), 6u);
@@ -223,10 +223,10 @@ TEST(MixedMesh, NonMatchingNeighboursAreReported) {
   expectError([&] { mesh.exteriorFaces(); }, "put pyramids between");
 
   Mesh tetMesh = cubeMesh(1, Cells::TetQuadratic);
-  tetMesh.nodes.push_back(Vec3(2, 0.5, 0.5));
+  tetMesh.m_nodes.push_back(Vec3(2, 0.5, 0.5));
   const Face face = tetMesh.faceSet("xmax")[0];
-  const auto& fn = tetMesh.elem(face.elem).faceNodes(face.local);
-  const Index* nodes = tetMesh.elemNodes(face.elem);
+  const auto& fn = tetMesh.elem(face.m_elem).faceNodes(face.m_local);
+  const Index* nodes = tetMesh.elemNodes(face.m_elem);
   const Index linear[4] = {nodes[fn[0]], nodes[fn[2]], nodes[fn[1]], tetMesh.numNodes() - 1};
   tetMesh.addElement(tet4(), linear);
   expectError([&] { tetMesh.exteriorFaces(); }, "do not mix linear and quadratic");

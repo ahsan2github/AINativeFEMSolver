@@ -8,9 +8,9 @@
 namespace fem3d {
 
 struct QuadRule {
-  std::vector<Vec3> points;   // reference coordinates (unused components are 0)
-  std::vector<Real> weights;
-  int size() const { return static_cast<int>(weights.size()); }
+  std::vector<Vec3> m_points;  // reference coordinates (unused components are 0)
+  std::vector<Real> m_weights;
+  int size() const { return static_cast<int>(m_weights.size()); }
 };
 
 // n-point Gauss-Legendre rule on [-1, 1] (points stored in x component).

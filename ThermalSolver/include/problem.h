@@ -12,22 +12,22 @@
 namespace fem3d {
 
 struct BoundaryCondition {
-  std::string faceSet;
-  std::shared_ptr<const BoundaryKernel> kernel;
+  std::string m_faceSet;
+  std::shared_ptr<const BoundaryKernel> m_kernel;
 };
 
 struct DirichletCondition {
-  std::string faceSet;
-  SpaceTimeFunction value;   // prescribed temperature T(x, t)
+  std::string m_faceSet;
+  SpaceTimeFunction m_value;  // prescribed temperature T(x, t)
 };
 
 struct Problem {
-  Mesh mesh;
-  std::vector<Material> materials;   // indexed by mesh.material[e]
-  std::vector<std::shared_ptr<const Kernel>> kernels;
-  std::vector<BoundaryCondition> boundary;
-  std::vector<DirichletCondition> dirichlet;
-  SpaceTimeFunction initialTemperature = [](const Vec3&, Real) { return 0.0; };
+  Mesh m_mesh;
+  std::vector<Material> m_materials;  // indexed by mesh.material[e]
+  std::vector<std::shared_ptr<const Kernel>> m_kernels;
+  std::vector<BoundaryCondition> m_boundary;
+  std::vector<DirichletCondition> m_dirichlet;
+  SpaceTimeFunction m_initialTemperature = [](const Vec3&, Real) { return 0.0; };
 
   // Adds Diffusion and (backward Euler) Capacity kernels.
   void addHeatKernels(bool lumpedCapacity = false);

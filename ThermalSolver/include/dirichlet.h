@@ -10,9 +10,9 @@
 namespace fem3d {
 
 struct DirichletSet {
-  std::vector<char> fixed;     // per node
-  std::vector<Index> nodes;    // fixed nodes, sorted
-  VecX value;                  // prescribed value at fixed nodes (0 elsewhere)
+  std::vector<char> m_fixed;   // per node
+  std::vector<Index> m_nodes;  // fixed nodes, sorted
+  VecX m_value;                // prescribed value at fixed nodes (0 elsewhere)
 };
 
 DirichletSet buildDirichlet(const Problem& problem, Real t);

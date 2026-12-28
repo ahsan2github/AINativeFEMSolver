@@ -12,22 +12,22 @@ enum class CommandKind {
 };
 
 struct Command {
-  std::string label;
-  CommandKind kind = CommandKind::Tool;
-  std::string target;
-  bool picksFile = false;      // its 'path' argument is an existing file
+  std::string m_label;
+  CommandKind m_kind = CommandKind::Tool;
+  std::string m_target;
+  bool m_picksFile = false;    // its 'path' argument is an existing file
 };
 
 struct CommandGroup {
-  std::string label;           // may be empty
-  std::vector<Command> commands;
+  std::string m_label;         // may be empty
+  std::vector<Command> m_commands;
 };
 
 struct Menu {
-  std::string id;
-  std::string label;
-  std::string note;            // shown under the tabs, e.g. that a menu has no solver yet
-  std::vector<CommandGroup> groups;
+  std::string m_id;
+  std::string m_label;
+  std::string m_note;          // shown under the tabs, e.g. that a menu has no solver yet
+  std::vector<CommandGroup> m_groups;
 };
 
 const std::vector<Menu>& menus();

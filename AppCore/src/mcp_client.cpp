@@ -19,29 +19,29 @@ std::string errorText(const Json& message) {
 
 }  // namespace
 
-McpClient::McpClient(IPlatform& platform) : platform_(platform) {}
+McpClient::McpClient(IPlatform& platform) : m_platform(platform) {}
 McpClient::~McpClient() { stop(); }
 
 void McpClient::start(const ProcessSpec& server) {
   stop();
-  alive_ = std::make_shared<int>(0);
-  legacy_ = false;
-  lastLog_.clear();
-  process_ = platform_.createProcess();
-  process_->onOutputLine = [this](const std::string& line) { receive(line); };
-  process_->onErrorLine = [this](const std::string& line) {
-    lastLog_ = line;
-    if (onServerLog) onServerLog(line);
+  m_alive = std::make_shared<int>(0);
+  m_legacy = false;
+  m_lastLog.clear();
+  m_process = m_platform.createProcess();
+  m_process->m_onOutputLine = [this](const std::string& line) { receive(line); };
+  m_process->m_onErrorLine = [this](const std::string& line) {
+    m_lastLog = line;
+    if (m_onServerLog) m_onServerLog(line);
   };
-  process_->onExit = [this](const std::string& reason) { fail(lastLog_.empty() ? reason : reason + ": " + lastLog_); };
-  process_->start(server);
+  m_process->m_onExit = [this](const std::string& reason) { fail(m_lastLog.empty() ? reason : reason + ": " + m_lastLog); };
+  m_process->start(server);
 
   auto answered = std::make_shared<bool>(false);
   request("server/discover", Json::object(), [this, answered](const Json& reply) {
-    if (*answered || !process_) return;
+    if (*answered || !m_process) return;
     *answered = true;
     if (reply.contains("result")) {
-      instructions_ = reply["result"].value("instructions", std::string());
+      m_instructions = reply["result"].value("instructions", std::string());
       listTools({});
     } else if (reply["error"].value("code", 0) == kUnsupportedVersion) {
       fail("the solver server speaks no common MCP version");
@@ -49,7 +49,7 @@ void McpClient::start(const ProcessSpec& server) {
       initializeLegacy();
     }
   });
-  platform_.runLater(kProbeTimeoutMs, [this, answered, alive = std::weak_ptr<int>(alive_)] {
+  m_platform.runLater(kProbeTimeoutMs, [this, answered, alive = std::weak_ptr<int>(m_alive)] {
     if (alive.expired() || *answered) return;
     *answered = true;
     initializeLegacy();
@@ -57,32 +57,32 @@ void McpClient::start(const ProcessSpec& server) {
 }
 
 void McpClient::stop() {
-  if (process_) {
-    process_->stop();
+  if (m_process) {
+    m_process->stop();
     // stop() may have been reached from one of the process's own callbacks, so free it later.
-    platform_.runLater(0, [old = std::shared_ptr<IProcess>(std::move(process_))] {});
+    m_platform.runLater(0, [old = std::shared_ptr<IProcess>(std::move(m_process))] {});
   }
-  alive_.reset();
-  ready_ = false;
-  tools_.clear();
-  instructions_.clear();
-  auto lost = std::move(pending_);
-  pending_.clear();
+  m_alive.reset();
+  m_ready = false;
+  m_tools.clear();
+  m_instructions.clear();
+  auto lost = std::move(m_pending);
+  m_pending.clear();
   for (auto& [id, handler] : lost) handler({{"error", {{"message", "the solver server was stopped"}}}});
 }
 
 void McpClient::fail(const std::string& reason) {
   stop();
-  if (onFailed) onFailed(reason);
+  if (m_onFailed) m_onFailed(reason);
 }
 
 void McpClient::initializeLegacy() {
-  legacy_ = true;
+  m_legacy = true;
   request("initialize", {{"protocolVersion", kLegacyVersion}, {"capabilities", Json::object()}, {"clientInfo", clientInfo()}},
           [this](const Json& reply) {
-            if (!process_) return;
+            if (!m_process) return;
             if (!reply.contains("result")) return fail("the solver server refused the connection: " + errorText(reply));
-            instructions_ = reply["result"].value("instructions", std::string());
+            m_instructions = reply["result"].value("instructions", std::string());
             notify("notifications/initialized");
             listTools({});
           });
@@ -93,75 +93,75 @@ void McpClient::listTools(const std::string& cursor) {
   if (!cursor.empty()) params["cursor"] = cursor;
   request("tools/list", params, [this](const Json& reply) {
     if (!reply.contains("result")) {
-      if (process_) fail("the solver server did not list its tools: " + errorText(reply));
+      if (m_process) fail("the solver server did not list its tools: " + errorText(reply));
       return;
     }
     const Json& result = reply["result"];
     for (const Json& tool : result.value("tools", Json::array())) {
       ToolDefinition definition;
-      definition.name = tool.value("name", std::string());
-      definition.description = tool.value("description", std::string());
-      definition.inputSchema = tool.value("inputSchema", Json::object());
-      definition.readOnly = tool.value("annotations", Json::object()).value("readOnlyHint", false);
-      tools_.push_back(std::move(definition));
+      definition.m_name = tool.value("name", std::string());
+      definition.m_description = tool.value("description", std::string());
+      definition.m_inputSchema = tool.value("inputSchema", Json::object());
+      definition.m_readOnly = tool.value("annotations", Json::object()).value("readOnlyHint", false);
+      m_tools.push_back(std::move(definition));
     }
     const std::string next = result.value("nextCursor", std::string());
     if (!next.empty()) return listTools(next);
-    ready_ = true;
-    if (onReady) onReady();
+    m_ready = true;
+    if (m_onReady) m_onReady();
   });
 }
 
 void McpClient::callTool(const std::string& name, const Json& arguments, ToolCallback done) {
-  if (!process_ || !ready_) {
+  if (!m_process || !m_ready) {
     done({false, nullptr, "the solver is not connected"});
     return;
   }
   request("tools/call", {{"name", name}, {"arguments", arguments}}, [done = std::move(done)](const Json& reply) {
     ToolResult toolResult;
     if (!reply.contains("result")) {
-      toolResult.text = errorText(reply);
+      toolResult.m_text = errorText(reply);
       return done(toolResult);
     }
     const Json& result = reply["result"];
     if (result.value("resultType", std::string("complete")) != "complete") {
-      toolResult.text = "the solver server asked for input, which this application does not support";
+      toolResult.m_text = "the solver server asked for input, which this application does not support";
       return done(toolResult);
     }
     for (const Json& part : result.value("content", Json::array()))
-      if (part.value("type", std::string()) == "text") toolResult.text += part.value("text", std::string());
-    toolResult.ok = !result.value("isError", false);
-    if (toolResult.ok) {
-      toolResult.data = result.contains("structuredContent") ? result["structuredContent"] : Json::parse(toolResult.text, nullptr, false);
-      if (toolResult.data.is_discarded()) toolResult.data = {{"text", toolResult.text}};
+      if (part.value("type", std::string()) == "text") toolResult.m_text += part.value("text", std::string());
+    toolResult.m_ok = !result.value("isError", false);
+    if (toolResult.m_ok) {
+      toolResult.m_data = result.contains("structuredContent") ? result["structuredContent"] : Json::parse(toolResult.m_text, nullptr, false);
+      if (toolResult.m_data.is_discarded()) toolResult.m_data = {{"text", toolResult.m_text}};
     }
     done(toolResult);
   });
 }
 
 void McpClient::request(const std::string& method, Json params, ReplyHandler onReply) {
-  const int id = nextId_++;
-  if (!legacy_)
+  const int id = m_nextId++;
+  if (!m_legacy)
     params["_meta"] = {{"io.modelcontextprotocol/protocolVersion", kVersion},
                        {"io.modelcontextprotocol/clientInfo", clientInfo()},
                        {"io.modelcontextprotocol/clientCapabilities", Json::object()}};
-  pending_[id] = std::move(onReply);
+  m_pending[id] = std::move(onReply);
   const Json message = {{"jsonrpc", "2.0"}, {"id", id}, {"method", method}, {"params", std::move(params)}};
-  process_->writeLine(message.dump(-1, ' ', false, Json::error_handler_t::replace));
+  m_process->writeLine(message.dump(-1, ' ', false, Json::error_handler_t::replace));
 }
 
 void McpClient::notify(const std::string& method) {
-  process_->writeLine(Json{{"jsonrpc", "2.0"}, {"method", method}}.dump());
+  m_process->writeLine(Json{{"jsonrpc", "2.0"}, {"method", method}}.dump());
 }
 
 void McpClient::receive(const std::string& line) {
   const Json message = Json::parse(line, nullptr, false);
   if (!message.is_object() || !message.contains("id") || !message["id"].is_number_integer()) return;   // noise or a notification
   if (!message.contains("result") && !message.contains("error")) return;
-  const auto it = pending_.find(message["id"].get<int>());
-  if (it == pending_.end()) return;
+  const auto it = m_pending.find(message["id"].get<int>());
+  if (it == m_pending.end()) return;
   const ReplyHandler handler = std::move(it->second);
-  pending_.erase(it);
+  m_pending.erase(it);
   handler(message);
 }
 

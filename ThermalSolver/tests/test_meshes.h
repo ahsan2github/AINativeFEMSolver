@@ -29,7 +29,7 @@ inline Mesh cubeMesh(int n, Cells kind, Real shift = 0) {
         Vec3 x(i * h, j * h, k * h);
         if (i > 0 && j > 0 && k > 0 && i < n && j < n && k < n)
           x += shift * h * Vec3(std::sin(7. * i + 3 * j + k), std::sin(2. * i + 5 * j + 3 * k), std::sin(i + 4. * j + 6 * k));
-        mesh.nodes.push_back(x);
+        mesh.m_nodes.push_back(x);
       }
   std::map<std::pair<Index, Index>, Index> mid;   // midside node of an edge
   auto add = [&](const Element& element, std::vector<Index> nodes) { mesh.addElement(element, nodes.data()); };
@@ -41,7 +41,7 @@ inline Mesh cubeMesh(int n, Cells kind, Real shift = 0) {
         auto it = mid.find(key);
         if (it == mid.end()) {
           it = mid.emplace(key, mesh.numNodes()).first;
-          mesh.nodes.push_back(0.5 * (mesh.nodes[key.first] + mesh.nodes[key.second]));
+          mesh.m_nodes.push_back(0.5 * (mesh.m_nodes[key.first] + mesh.m_nodes[key.second]));
         }
         nodes.push_back(it->second);
       }
@@ -62,9 +62,9 @@ inline Mesh cubeMesh(int n, Cells kind, Real shift = 0) {
         if (transition) {
           // Centre node: a pyramid on the face toward the hexahedra, two tetrahedra on each other face.
           Vec3 x = Vec3::Zero();
-          for (Index a : corners) x += mesh.nodes[a] / 8;
+          for (Index a : corners) x += mesh.m_nodes[a] / 8;
           const Index o = mesh.numNodes();
-          mesh.nodes.push_back(x);
+          mesh.m_nodes.push_back(x);
           for (int f = 0; f < 6; ++f) {
             const std::vector<int>& quad = hex8().faceNodes(f);   // outward, so its reverse points at o
             if (f == 0) add(pyramid5(), {corners[quad[0]], corners[quad[3]], corners[quad[2]], corners[quad[1]], o});
@@ -84,9 +84,9 @@ inline Mesh cubeMesh(int n, Cells kind, Real shift = 0) {
           add(prism6(), {corners[0], corners[2], corners[3], corners[4], corners[6], corners[7]});
         } else if (cell == Cells::Pyramid) {
           Vec3 x = Vec3::Zero();
-          for (Index a : corners) x += mesh.nodes[a] / 8;
+          for (Index a : corners) x += mesh.m_nodes[a] / 8;
           const Index o = mesh.numNodes();
-          mesh.nodes.push_back(x);
+          mesh.m_nodes.push_back(x);
           for (int f = 0; f < 6; ++f) {
             const std::vector<int>& quad = hex8().faceNodes(f);
             add(pyramid5(), {corners[quad[0]], corners[quad[3]], corners[quad[2]], corners[quad[1]], o});
