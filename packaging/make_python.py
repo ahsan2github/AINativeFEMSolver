@@ -70,7 +70,7 @@ def main() -> None:
     shutil.copytree(base / "Lib", python / "Lib",
                     ignore=lambda path, names: [name for name in names if name == "__pycache__" or
                                                 (Path(path) == base / "Lib" and
-                                                 (name in SKIPPED_LIBRARY or name.lower().endswith(".dll")))])
+                                                 (name in SKIPPED_LIBRARY or name.lower().endswith((".dll", ".lib"))))])
     shutil.copytree(base / "DLLs", python / "DLLs",
                     ignore=lambda _, names: [name for name in names if name.lower().startswith(SKIPPED_DLLS)])
     # With this file Python uses only these folders: no registry, no PYTHONPATH or PYTHONHOME, no packages of the user.

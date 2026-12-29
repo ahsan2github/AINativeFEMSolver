@@ -16,6 +16,7 @@ then has log files. They contain your model data, but no chat text.
 
 If Windows says that it protected your PC: the program is not signed. "More info" shows the button to run it anyway.
 
-The folder "licenses" has the licences of the libraries in this package. Gmsh is free software under the GNU General Public
-License; its source code is at https://gmsh.info. Qt is used under the GNU Lesser General Public License, version 3; its
-source code is at https://download.qt.io. Its DLLs in "bin" may be replaced by your own build.
+The source code of FEM3D is under the MIT licence, see licenses\FEM3D.txt. The libraries in this package have their own licences,
+which are in the same folder. Gmsh is free software under the GNU General Public License; its source code is at
+https://gmsh.info. Qt is used under the GNU Lesser General Public License, version 3; its source code is at
+https://download.qt.io. Its DLLs in "bin" may be replaced by your own build.

@@ -42,6 +42,7 @@ endif()
 
 # Licences. make_python.py adds those of Python, Gmsh and the Python packages.
 install(FILES packaging/README.txt DESTINATION .)
+install(FILES LICENSE DESTINATION licenses RENAME FEM3D.txt)
 file(GLOB qt_licences "${FEM3D_QT}/../../Licenses/LICENSE*")
 if(NOT qt_licences)
     message(WARNING "The zip will have no licence texts of Qt: none in ${FEM3D_QT}/../../Licenses. Do not give it to others.")
@@ -57,6 +58,8 @@ if(TARGET fem3d_mkl)
         message(WARNING "The zip will have no licence texts of Intel MKL. Do not give it to others.")
     endif()
     install(FILES ${mkl_licences} DESTINATION licenses/IntelMKL)
+    install(CODE "message(WARNING \"This zip contains Intel MKL (closed source) and Gmsh (GPL): only for your own use. \"
+        \"For a zip without MKL, configure with -DFEM3D_USE_MKL=OFF and build again.\")")
 endif()
 
 set(CPACK_GENERATOR ZIP)
