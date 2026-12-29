@@ -22,7 +22,7 @@ ctest --test-dir FEM3D-build -C Release --output-on-failure
 ```
 Use Release only: Debug tests are too slow (one solver test took 5 min).
 
-**Python tests (54), from `ThermalSolver\`:**
+**Python tests (55), from `ThermalSolver\`:**
 ```
 python -m pytest -q -p no:cacheprovider tests/python ../Meshing/tests
 ```

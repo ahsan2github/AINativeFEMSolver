@@ -199,6 +199,48 @@ gmsh.option.setNumber("Mesh.MshFileVersion", 2.2); gmsh.write({str(tmp_path / 'v
 
 
 @needs_gmsh
+def test_cad_bracket_mesh_and_solve():
+    """A real STEP file in mm: a plate with four bolt holes, an upright with a pin hole, and two triangular ribs."""
+    runner = ToolRunner()
+    ok(runner.call("create_part"))
+    ok(runner.call("import_cad", {"name": "bracket", "path": str(ROOT / "tests" / "python" / "data" / "welded-bracket.step")}))
+    mesh = ok(runner.call("generate_mesh", {"element_size": 0.006}))
+    plate, upright, ribs = 100 * 60 * 8, 60 * 72 * 8, 2 * (30 * 30 / 2) * 6
+    holes = 4 * math.pi * 4.5**2 * 8 + math.pi * 7**2 * 8
+    assert [solid["name"] for solid in mesh["solids"]] == ["bracket"]
+    assert mesh["solids"][0]["volume"] == pytest.approx((plate + upright + ribs - holes) * 1e-9, rel=1e-4)
+
+    model = ok(runner.call("describe_model"))
+    assert model["bounding_box_min"] == pytest.approx([-0.05, -0.03, 0], abs=1e-9)
+    assert model["bounding_box_max"] == pytest.approx([0.05, 0.03, 0.08], abs=1e-9)
+    faces = [surface for surface in model["surfaces"] if surface["name"].startswith("face_")]
+    assert len(faces) == 21
+
+    def face_at(*center):                                     # by position: the numbers are up to Gmsh
+        found = [face for face in faces if math.dist(face["center"], center) < 1e-4]
+        assert len(found) == 1, (center, found)
+        return found[0]
+
+    for x in (-0.038, 0.038):
+        for y in (-0.02, 0.02):
+            assert face_at(x, y, 0.004)["area"] == pytest.approx(2 * math.pi * 0.0045 * 0.008, rel=1e-3)
+    pin_hole = face_at(0, 0, 0.06)
+    assert pin_hole["area"] == pytest.approx(2 * math.pi * 0.007 * 0.008, rel=1e-3)
+
+    # 10 W enter at the pin hole and leave through the bottom of the plate.
+    ok(runner.call("set_material", {"name": "metal", "conductivity": 200}))
+    ok(runner.call("add_heat_flux", {"surface": pin_hole["name"], "power": 10}))
+    ok(runner.call("fix_temperature", {"surface": "zmin", "temperature": 300}))
+    ok(runner.call("solve_steady"))
+    assert ok(runner.call("query_heat_flow", {"surface": "zmin"}))["heat_flow"] == pytest.approx(-10, rel=1e-6)
+    assert ok(runner.call("query_energy_balance"))["relative_imbalance"] < 1e-9
+    hottest = ok(runner.call("query_temperature", {"stat": "max"}))
+    assert math.dist(hottest["location"], (0, hottest["location"][1], 0.06)) == pytest.approx(0.007, rel=1e-3)   # on the pin hole
+    # Hand estimate: a 60 x 8 mm strip from the pin hole down to the plate, 52 mm long.
+    assert hottest["value"] - 300 == pytest.approx(10 * 0.052 / (200 * 0.06 * 0.008), rel=0.3)
+
+
+@needs_gmsh
 def test_gmsh_timeout_is_reported():
     runner = ToolRunner()
     runner.part = type(runner.part)(runner.session, runner.pyfem3d, GmshMesher(timeout=0.01))
