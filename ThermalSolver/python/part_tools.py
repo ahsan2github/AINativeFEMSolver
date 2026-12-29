@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import sys
 import tempfile
+import threading
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "Meshing" / "python"))
@@ -28,11 +29,13 @@ class PartTools:
         self._pyfem3d = pyfem3d
         self._mesher = mesher
         self.part: Part | None = None
+        self.cancelled = threading.Event()      # stops a running mesher
 
     @property
     def mesher(self) -> Mesher:
         if isinstance(self._mesher, str):
             self._mesher = get_mesher(self._mesher)
+        self._mesher.cancelled = self.cancelled
         return self._mesher
 
     def close(self) -> None:
@@ -79,15 +82,16 @@ class PartTools:
         self._session.discard_mesh(_NEEDS_MESH)
         return {"solids": self.part.solids(), "cuts": [cut.name for cut in self.part.cuts()]}
 
-    def write_geometry(self, stem: Path) -> Path | None:
-        """For display, not a tool: the part as BREP, or the outer surface of a voxel grid or loaded mesh as OBJ.
-        Both in mm. None while there is nothing to show."""
-        if self.part is not None:
-            if not self.part.solids():
-                return None
-            path = stem.with_suffix(".brep")
-            self.mesher.write_shape(self.part, str(path))
-            return path
+    def write_shape(self, part: Part, stem: Path) -> Path | None:
+        """For display, not a tool: a part as BREP, in mm. None if it is empty."""
+        if not part.solids():
+            return None
+        path = stem.with_suffix(".brep")
+        self.mesher.write_shape(part, str(path))
+        return path
+
+    def write_surface(self, stem: Path) -> Path | None:
+        """For display, not a tool: the outer surface of a voxel grid or loaded mesh as OBJ, in mm. None without a model."""
         try:
             self._session.describe_model()
         except ValueError:                        # no model yet

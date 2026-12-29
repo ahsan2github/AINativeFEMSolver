@@ -2,7 +2,7 @@
 #include <QAbstractListModel>
 #include <QtQml/qqmlregistration.h>
 
-#include "workbench/agent.h"
+#include "workbench/solver_client.h"
 #include "workbench/llama_server.h"
 
 // The conversation, as a list for a ListView.
@@ -19,13 +19,13 @@ public:
     Q_ENUM(Kind)
     enum Role { KindRole = Qt::UserRole + 1, TextRole, DetailRole, FinishedRole, FailedRole };
 
-    ChatViewModel(workbench::Agent &agent, workbench::LlamaServer &llama, QObject *parent = nullptr);
+    ChatViewModel(workbench::SolverClient &solver, workbench::LlamaServer &llama, QObject *parent = nullptr);
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
     QHash<int, QByteArray> roleNames() const override;
 
-    bool running() const { return m_agent.running(); }
+    bool running() const { return m_solver.chatRunning(); }
     bool thinking() const { return m_thinking; }
 
     Q_INVOKABLE void send(const QString &text);
@@ -48,7 +48,7 @@ private:
     void changed(int row);
     void setThinking(bool on);
 
-    workbench::Agent &m_agent;
+    workbench::SolverClient &m_solver;
     workbench::LlamaServer &m_llama;
     QList<Item> m_items;
     bool m_thinking = false;

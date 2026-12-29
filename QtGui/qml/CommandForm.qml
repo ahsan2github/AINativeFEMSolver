@@ -28,10 +28,10 @@ ColumnLayout {
         }
         Button {
             Layout.preferredWidth: 110
-            text: root.commands.busy ? qsTr("Working...") : qsTr("Run")
-            enabled: !root.commands.busy
-            highlighted: true
-            onClicked: root.commands.run()
+            text: root.commands.cancellable ? qsTr("Cancel") : root.commands.busy ? qsTr("Working...") : qsTr("Run")
+            enabled: root.commands.cancellable || !root.commands.busy
+            highlighted: !root.commands.busy
+            onClicked: root.commands.cancellable ? root.commands.cancel() : root.commands.run()
         }
     }
 

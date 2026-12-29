@@ -1,4 +1,5 @@
 #include "workbench/llama_server.h"
+#include "workbench/json.h"
 
 #include <algorithm>
 #include <cctype>

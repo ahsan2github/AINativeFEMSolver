@@ -8,14 +8,14 @@ using namespace workbench;
 
 static_assert(int(LlamaServer::State::Loading) == SettingsViewModel::Starting && int(LlamaServer::State::Ready) == SettingsViewModel::Ready
               && int(LlamaServer::State::Failed) == SettingsViewModel::Failed);
-static_assert(int(SolverService::State::Connecting) == SettingsViewModel::Starting && int(SolverService::State::Ready) == SettingsViewModel::Ready
-              && int(SolverService::State::Failed) == SettingsViewModel::Failed);
+static_assert(int(SolverClient::State::Connecting) == SettingsViewModel::Starting && int(SolverClient::State::Ready) == SettingsViewModel::Ready
+              && int(SolverClient::State::Failed) == SettingsViewModel::Failed);
 
-SettingsViewModel::SettingsViewModel(SolverService &solver, LlamaServer &llama, QObject *parent)
+SettingsViewModel::SettingsViewModel(SolverClient &solver, LlamaServer &llama, QObject *parent)
     : QObject(parent), m_solver(solver), m_llama(llama)
 {
     m_llama.m_onStateChanged = [this] { emit llmChanged(); };
-    m_solver.m_onStateChanged = [this] { emit solverChanged(); };
+    m_solver.m_callbacks.m_onStateChanged = [this] { emit solverChanged(); };
     const auto servers = findLlamaServers(QDir::homePath().toStdString());
     if (!servers.empty())
         m_defaultServer = QString::fromStdString(servers.front());

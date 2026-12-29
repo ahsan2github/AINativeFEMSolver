@@ -32,8 +32,12 @@ int HeatResult::totalIterations() const {
   return n;
 }
 
-HeatSolver::HeatSolver(const Problem& problem, SolverOptions options)
-    : m_p(problem), m_opt(options), m_asm(problem), m_lin(LinearSolver::create(resolve(options.m_linearSolver, options.m_method))) {}
+HeatSolver::HeatSolver(const Problem& problem, SolverOptions options, SolveMonitor monitor)
+    : m_p(problem), m_opt(options), m_monitor(std::move(monitor)), m_asm(problem), m_lin(LinearSolver::create(resolve(options.m_linearSolver, options.m_method))) {}
+
+void HeatSolver::throwIfCancelled() const {
+  if (m_monitor.m_cancel && m_monitor.m_cancel->load()) throw SolveCancelled();
+}
 
 VecX HeatSolver::initialField() const {
   const Mesh& mesh = m_p.m_mesh;
@@ -54,8 +58,15 @@ StepStats HeatSolver::solveStep(VecX& T, const VecX& Told, Real t, Real dt, VecX
   StepStats st;
   Real r0 = 0;
   for (int it = 0;; ++it) {
+    throwIfCancelled();
     m_asm.assemble(T, Told, t, dt, full, R, K);
     const Real rn = freeNorm(R, bc);
+    if (m_monitor.m_onProgress) {
+      m_progress.m_iteration = it;
+      m_progress.m_time = t;
+      m_progress.m_residual = rn;
+      m_monitor.m_onProgress(m_progress);
+    }
     st.m_residualNorms.push_back(rn);
     if (it == 0) r0 = rn;
     if (m_opt.m_verbosity >= 2) std::printf("    iteration %2d  |R_free| = %.3e\n", it, rn);
@@ -66,7 +77,9 @@ StepStats HeatSolver::solveStep(VecX& T, const VecX& Told, Real t, Real dt, VecX
     if (it == m_opt.m_maxIterations || !std::isfinite(rn)) break;
     rhs = -R;
     applyDirichlet(K, rhs, bc, zero);   // rows kept: K dT = -R with dT = 0 at fixed nodes
+    throwIfCancelled();
     m_lin->compute(K);
+    throwIfCancelled();
     T += m_lin->solve(rhs);
     st.m_iterations = it + 1;
   }
@@ -79,6 +92,7 @@ StepStats HeatSolver::solveStep(VecX& T, const VecX& Told, Real t, Real dt, VecX
 
 HeatResult HeatSolver::solveSteady(const VecX* initialGuess) {
   HeatResult res;
+  m_progress = {};
   res.m_T = initialGuess ? *initialGuess : initialField();
   const VecX Told = res.m_T;
   const StepStats st = solveStep(res.m_T, Told, 0, 0, &res.m_reaction);
@@ -110,9 +124,12 @@ HeatResult HeatSolver::solveTransient(const TransientOptions& opt) {
   const Real eps = 1e-12 * opt.m_tEnd;
   Real t = 0, dt = opt.m_dt;
   int step = 0, easy = 0;
+  m_progress = {};
+  m_progress.m_endTime = opt.m_tEnd;
   while (t < opt.m_tEnd - eps) {
     const Real h = std::min(dt, opt.m_tEnd - t);
     Told = T;
+    m_progress.m_step = step + 1;
     StepStats st = solveStep(T, Told, t + h, h, &reaction);
     if (!st.m_converged) {
       if (!opt.m_adaptive || h / 2 < dtMin) {

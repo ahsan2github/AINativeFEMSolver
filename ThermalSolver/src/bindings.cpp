@@ -1,7 +1,9 @@
 // Python module 'pyfem3d': a thin pybind11 wrapper of fem3d::Session.
 // Method and argument names are those of schemas/api.json, so a JSON tool call
 // {"name": f, "arguments": a} runs as getattr(session, f)(**a).
-// C++ exceptions map to Python: std::invalid_argument -> ValueError, std::runtime_error -> RuntimeError.
+// C++ exceptions map to Python: std::invalid_argument -> ValueError, std::runtime_error -> RuntimeError,
+// SolveCancelled -> pyfem3d.SolveCancelled (a RuntimeError).
+#include <pybind11/functional.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -68,7 +70,8 @@ PYBIND11_MODULE(pyfem3d, m) {
       FIELD(SolveResult, m_savedSteps, saved_steps) FIELD(SolveResult, m_iterations, iterations)
       FIELD(SolveResult, m_finalTime, final_time) FIELD(SolveResult, m_minTemperature, min_temperature)
       FIELD(SolveResult, m_maxTemperature, max_temperature)
-      FIELD(SolveResult, m_timeOfMaxTemperature, time_of_max_temperature) FIELD(SolveResult, m_wallTime, wall_time);
+      FIELD(SolveResult, m_timeOfMaxTemperature, time_of_max_temperature) FIELD(SolveResult, m_wallTime, wall_time)
+      FIELD(SolveResult, m_warnings, warnings);
   py::class_<TemperatureResult>(m, "TemperatureResult")
       FIELD(TemperatureResult, m_stat, stat) FIELD(TemperatureResult, m_value, value)
       FIELD(TemperatureResult, m_location, location) FIELD(TemperatureResult, m_time, time)
@@ -81,6 +84,10 @@ PYBIND11_MODULE(pyfem3d, m) {
       FIELD(EnergyBalanceResult, m_generated, generated) FIELD(EnergyBalanceResult, m_stored, stored)
       FIELD(EnergyBalanceResult, m_imbalance, imbalance)
       FIELD(EnergyBalanceResult, m_relativeImbalance, relative_imbalance);
+  py::class_<SolveProgress>(m, "SolveProgress")
+      FIELD(SolveProgress, m_step, step) FIELD(SolveProgress, m_iteration, iteration) FIELD(SolveProgress, m_time, time)
+      FIELD(SolveProgress, m_endTime, end_time) FIELD(SolveProgress, m_residual, residual);
+  py::register_exception<SolveCancelled>(m, "SolveCancelled", PyExc_RuntimeError);
   py::class_<ExportResult>(m, "ExportResult") FIELD(ExportResult, m_files, files);
 
   // Mesh input, normally filled by read_msh from the file of a mesher (see mesh_data.h). Assign whole lists: reading an
@@ -129,6 +136,10 @@ PYBIND11_MODULE(pyfem3d, m) {
       // material
       .def("load_material_library", &Session::load_material_library, arg("path"))   // for the application, not a tool
       .def("write_surface", &Session::write_surface, arg("path"), arg("scale") = 1.0)               // for the application, not a tool
+      // for the application, not tools. cancel() may be called from another thread; the progress callback takes the GIL.
+      .def("set_progress", &Session::set_progress, arg("report"))
+      .def("cancel", &Session::cancel)
+      .def("clear_cancel", &Session::clear_cancel)
       .def("list_materials", &Session::list_materials)
       .def("assign_material", &Session::assign_material, arg("name"), arg("region_min") = none, arg("region_max") = none,
            arg("solid") = none)

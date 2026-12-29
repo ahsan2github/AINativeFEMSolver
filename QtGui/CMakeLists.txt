@@ -31,6 +31,8 @@ add_subdirectory(qml)
 
 qt_add_executable(fem3d_workbench
     src/main.cpp
+    src/platform/debuglog.h
+    src/platform/debuglog.cpp
     src/platform/qtplatform.h
     src/platform/qtplatform.cpp
 )
@@ -42,7 +44,7 @@ target_link_libraries(fem3d_workbench PRIVATE
 option(FEM3D_GUI_TESTS "Build the end-to-end test of the window" ON)
 if(FEM3D_GUI_TESTS)
     find_package(Qt6 REQUIRED COMPONENTS Test)
-    qt_add_executable(tst_workbench tests/tst_workbench.cpp src/platform/qtplatform.h src/platform/qtplatform.cpp)
+    qt_add_executable(tst_workbench tests/tst_workbench.cpp src/platform/debuglog.h src/platform/debuglog.cpp src/platform/qtplatform.h src/platform/qtplatform.cpp)
     target_include_directories(tst_workbench PRIVATE src)
     target_link_libraries(tst_workbench PRIVATE
         FEM3D::AppCore fem3d_ui fem3d_uiplugin Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Test)

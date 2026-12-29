@@ -5,10 +5,18 @@
 #include <string>
 #include <vector>
 
-#include "chat_client.h"
 #include "ports.h"
 
 namespace workbench {
+
+// Where an OpenAI-compatible server answers, and how it should.
+struct ChatEndpoint {
+  std::string m_baseUrl;       // http://127.0.0.1:1234
+  std::string m_apiKey;
+  bool m_thinking = true;      // let a reasoning model think
+  double m_temperature = 0.2;
+  int m_maxTokens = 4096;
+};
 
 struct LlamaOptions {
   std::string m_serverPath;

@@ -18,11 +18,12 @@ QString kindName(FieldKind kind)
 }
 } // namespace
 
-CommandsViewModel::CommandsViewModel(SolverService &solver, QObject *parent) : QObject(parent), m_solver(solver)
+CommandsViewModel::CommandsViewModel(SolverClient &solver, QObject *parent) : QObject(parent), m_solver(solver)
 {
-    m_solver.m_onBusyChanged = [this] { emit busyChanged(); };
-    m_solver.m_onActivity = [this](const Activity &activity) { addActivity(activity); };
-    m_solver.m_onModelChanged = [this] {
+    m_solver.m_callbacks.m_onBusyChanged = [this] { emit busyChanged(); };
+    m_solver.m_callbacks.m_onProgress = [this] { emit progressChanged(); };
+    m_solver.m_callbacks.m_onActivity = [this](const Activity &activity) { addActivity(activity); };
+    m_solver.m_callbacks.m_onModelChanged = [this] {
         updateFields();                     // the surface names may be different now
         emit modelChanged();
     };
@@ -144,7 +145,7 @@ void CommandsViewModel::run()
         m_errors.insert(q(field), q(error));
     emit errorsChanged();
     if (form.ok())
-        m_solver.run(m_command.m_target, form.m_arguments, Origin::User);
+        m_solver.run(m_command.m_target, form.m_arguments);
 }
 
 void CommandsViewModel::solverChanged()
@@ -186,7 +187,7 @@ QVariantList CommandsViewModel::results() const
 
 QString CommandsViewModel::modelSummary() const
 {
-    if (m_solver.state() != SolverService::State::Ready)
+    if (m_solver.state() != SolverClient::State::Ready)
         return {};
     const Json &model = m_solver.model();
     if (!model.is_object())

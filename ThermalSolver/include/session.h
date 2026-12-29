@@ -12,6 +12,7 @@
 //    order and geometry can change after conditions were added.
 //  * Any call that changes the model discards previous results.
 #include <array>
+#include <atomic>
 #include <functional>
 #include <map>
 #include <memory>
@@ -126,6 +127,7 @@ struct SolveResult {
   Real m_maxTemperature = 0;                     // over all steps for transient runs
   Real m_timeOfMaxTemperature = 0;
   Real m_wallTime = 0;
+  std::vector<std::string> m_warnings;
 };
 struct TemperatureResult {
   std::string m_stat;
@@ -229,6 +231,12 @@ class Session {
   ExportResult export_vtk(const std::string& path);
 
   // ---- for the application, C++ users and tests (not tools) ----
+  // Called during a solve, on the thread that solves.
+  void set_progress(std::function<void(const SolveProgress&)> report) { m_onProgress = std::move(report); }
+  // Stops the running solve with SolveCancelled; the model and earlier results stay. The only function that another
+  // thread may call during a solve. Without a running solve it stops the next one, unless clear_cancel() is called.
+  void cancel() { m_cancel->store(true); }
+  void clear_cancel() { m_cancel->store(false); }
   // Replaces the library. Materials already assigned to the model keep their data.
   void load_material_library(const std::string& path) { m_library = MaterialLibrary::fromFile(path); }
   void setMaterialLibrary(MaterialLibrary library) { m_library = std::move(library); }
@@ -298,6 +306,8 @@ class Session {
   Real sourceVolume(const SourceSpec& source) const;
   Real integrateSource(const SpaceTimeFunction& Q, const std::vector<char>& mask, Real t) const;
   void buildProblem();
+  SolveMonitor monitor() const { return {m_onProgress, m_cancel.get()}; }
+  void warnOutsideTables(SolveResult& result) const;
   void checkSolvable(const std::string& fn, bool transient);
   const Snapshot& snapshotAt(const std::string& fn, std::optional<Real> time) const;
   std::vector<std::pair<std::string, Real>> heatFlows(const Snapshot& snapshot, const std::vector<Face>* restrictTo) const;
@@ -316,6 +326,9 @@ class Session {
   Real m_initialT = 293.15;
   SolverOptions m_solverOpt;
   bool m_lumped = false;
+
+  std::function<void(const SolveProgress&)> m_onProgress;
+  std::unique_ptr<std::atomic<bool>> m_cancel = std::make_unique<std::atomic<bool>>(false);   // a pointer keeps Session movable
 
   // derived state
   Problem m_problem;

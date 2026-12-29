@@ -3,7 +3,11 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSettings>
+#include <QStandardPaths>
 
+#include <optional>
+
+#include "platform/debuglog.h"
 #include "platform/qtplatform.h"
 #include "viewmodels/chatviewmodel.h"
 #include "viewmodels/commandsviewmodel.h"
@@ -21,14 +25,17 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle("Fusion");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);     // OCCT draws the part with OpenGL
 
+    std::optional<DebugLog> log;            // only with --debug
+    if (app.arguments().contains("--debug"))
+        log.emplace(QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation) + "/logs");
+
     QtPlatform platform;
-    workbench::SolverService solver(platform);
+    workbench::SolverClient solver(platform);
     workbench::LlamaServer llama(platform);
-    workbench::Agent agent(platform, solver);
 
     CommandsViewModel commands(solver);
     SettingsViewModel settings(solver, llama);
-    ChatViewModel chat(agent, llama);
+    ChatViewModel chat(solver, llama);
     GeometryViewModel geometry(solver);
     QObject::connect(&settings, &SettingsViewModel::solverChanged, &commands, &CommandsViewModel::solverChanged);
 
@@ -46,10 +53,8 @@ int main(int argc, char *argv[])
         result = app.exec();
     }
     // The view models are destroyed first, so the core must stop calling them.
-    agent.stop();
     llama.m_onStateChanged = nullptr;
-    solver.m_onStateChanged = solver.m_onModelChanged = solver.m_onBusyChanged = solver.m_onGeometryChanged = nullptr;
-    solver.m_onActivity = nullptr;
+    solver.m_callbacks = {};
     solver.stop();
     llama.stop();
     return result;

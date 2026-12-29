@@ -6,7 +6,7 @@
 #include <QtQml/qqmlregistration.h>
 
 #include "workbench/llama_server.h"
-#include "workbench/solver_service.h"
+#include "workbench/solver_client.h"
 
 // The two background programs (solver server and llama-server) and the settings they are started with.
 class SettingsViewModel : public QObject
@@ -31,7 +31,7 @@ public:
     enum State { Stopped, Starting, Ready, Failed };
     Q_ENUM(State)
 
-    SettingsViewModel(workbench::SolverService &solver, workbench::LlamaServer &llama, QObject *parent = nullptr);
+    SettingsViewModel(workbench::SolverClient &solver, workbench::LlamaServer &llama, QObject *parent = nullptr);
 
     QVariantList models() const { return m_models; }
     QString modelPath() const;
@@ -66,7 +66,7 @@ signals:
 private:
     void store(const QString &key, const QVariant &value);
 
-    workbench::SolverService &m_solver;
+    workbench::SolverClient &m_solver;
     workbench::LlamaServer &m_llama;
     QSettings m_settings;
     QVariantList m_models;

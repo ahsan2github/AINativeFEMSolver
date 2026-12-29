@@ -17,9 +17,9 @@ set(qt "^[ \t]*(#[ \t]*include[ \t]*[<\"]Q[A-Za-z]|import +Py(Qt|Side)|from +Py(
 forbid(AppCore "${qt}" "Qt is not allowed here")
 forbid(ThermalSolver "${qt}" "Qt is not allowed here")
 forbid(Meshing "${qt}" "Qt is not allowed here")
-forbid(Meshing "^[ \t]*(import|from) +(pyfem3d|fem3d_tools|part_tools|mcp_server|agent)" "Meshing hands over .msh files and must not know the solver")
+forbid(Meshing "^[ \t]*(import|from) +(pyfem3d|fem3d_tools|part_tools|server|mcp_server|orchestrator)" "Meshing hands over .msh files and must not know the solver")
 forbid(ThermalSolver "#[ \t]*include[ \t]*[<\"]workbench/" "the solver must not depend on the application")
-forbid(AppCore "#[ \t]*include[ \t]*[<\"](session|heat_solver|problem|mesh|assembler)\\.h" "use the solver through MCP")
+forbid(AppCore "#[ \t]*include[ \t]*[<\"](session|heat_solver|problem|mesh|assembler)\\.h" "use the solver through its process, see solver_client.h")
 forbid(QtGui "#[ \t]*include[ \t]*[<\"](session|heat_solver|problem|mesh|assembler)\\.h" "use the solver through AppCore")
 
 set(occt "#[ \t]*include[ \t]*[<\"](AIS|BRep|Geom|Graphic3d|OpenGl|Poly|Prs3d|Quantity|Standard|TopoDS|V3d|gp|occ)[A-Za-z0-9]*[_.]")

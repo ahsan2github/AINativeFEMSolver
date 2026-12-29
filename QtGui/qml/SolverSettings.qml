@@ -24,7 +24,7 @@ ScrollView {
         }
         Text {
             Layout.fillWidth: true
-            text: qsTr("The solver runs as an MCP server in its own process. Restarting it discards the current model.")
+            text: qsTr("The solver runs in its own process. Restarting it discards the current model.")
             color: Theme.dim
             wrapMode: Text.WordWrap
         }

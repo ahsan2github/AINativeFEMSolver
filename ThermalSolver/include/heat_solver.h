@@ -1,7 +1,9 @@
 #pragma once
 // Nonlinear steady and transient (backward Euler) heat solver: Newton or Picard on R(T) = 0.
+#include <atomic>
 #include <functional>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 #include "assembler.h"
@@ -45,6 +47,27 @@ struct TransientOptions {
   std::function<void(const StepInfo&)> m_onStep;
 };
 
+// Reported once per nonlinear iteration.
+struct SolveProgress {
+  int m_step = 0;              // time step being solved, from 1; 0: steady
+  int m_iteration = 0;         // from 0
+  Real m_time = 0;             // end of this time step
+  Real m_endTime = 0;          // 0: steady
+  Real m_residual = 0;         // free-node residual norm
+};
+
+class SolveCancelled : public std::runtime_error {
+ public:
+  SolveCancelled() : std::runtime_error("cancelled by the user") {}
+};
+
+// How a caller watches and stops a solve. The flag may be set from another thread. It is read between the parts of an
+// iteration, so a matrix factorization that has started is finished first.
+struct SolveMonitor {
+  std::function<void(const SolveProgress&)> m_onProgress;
+  const std::atomic<bool>* m_cancel = nullptr;
+};
+
 struct HeatResult {
   VecX m_T;
   VecX m_reaction;          // nodal heat flow into the body through Dirichlet nodes (W)
@@ -55,7 +78,7 @@ struct HeatResult {
 
 class HeatSolver {
  public:
-  explicit HeatSolver(const Problem& problem, SolverOptions options = {});
+  explicit HeatSolver(const Problem& problem, SolverOptions options = {}, SolveMonitor monitor = {});
 
   HeatResult solveSteady(const VecX* initialGuess = nullptr);
   HeatResult solveTransient(const TransientOptions& opt);
@@ -68,8 +91,12 @@ class HeatSolver {
   VecX initialField() const;
 
  private:
+  void throwIfCancelled() const;
+
   const Problem& m_p;
   SolverOptions m_opt;
+  SolveMonitor m_monitor;
+  SolveProgress m_progress;
   Assembler m_asm;
   std::unique_ptr<LinearSolver> m_lin;
 };

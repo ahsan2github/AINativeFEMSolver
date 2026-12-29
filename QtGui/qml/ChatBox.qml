@@ -58,12 +58,20 @@ Rectangle {
                 font.pixelSize: Theme.small
                 text: {
                     switch (root.settings.solverState) {
-                    case SettingsViewModel.Ready: return root.commands.busy ? qsTr("Solver working...") : qsTr("Solver ready");
+                    case SettingsViewModel.Ready: return !root.commands.busy ? root.settings.solverMessage || qsTr("Solver ready")
+                                                                   : root.commands.progressText || qsTr("Solver working...");
                     case SettingsViewModel.Failed: return qsTr("Solver not running: ") + root.settings.solverMessage;
                     case SettingsViewModel.Starting: return root.settings.solverMessage;
                     default: return qsTr("Solver stopped");
                     }
                 }
+            }
+            ProgressBar {
+                objectName: "solverProgress"
+                visible: root.commands.progress >= 0
+                Layout.preferredWidth: 120
+                value: Math.max(0, root.commands.progress)
+                Accessible.name: qsTr("Progress of the solver")
             }
             // With the output collapsed, this is how a finished run is noticed.
             AbstractButton {

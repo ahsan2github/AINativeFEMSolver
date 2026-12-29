@@ -11,6 +11,9 @@ Geometry, meshing and the analysis work without it.
 
 Results that you export with only a name, without a folder, are written to the folder ThermalSolver.
 
+If something goes wrong: start  bin\fem3d_workbench.exe --debug  and repeat it. The folder %LOCALAPPDATA%\FEM3D\Workbench\logs
+then has log files. They contain your model data, but no chat text.
+
 If Windows says that it protected your PC: the program is not signed. "More info" shows the button to run it anyway.
 
 The folder "licenses" has the licences of the libraries in this package. Gmsh is free software under the GNU General Public
