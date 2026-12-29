@@ -4,24 +4,24 @@
 
 using namespace workbench;
 
-ChatViewModel::ChatViewModel(Agent &agent, LlamaServer &llama, QObject *parent)
-    : QAbstractListModel(parent), m_agent(agent), m_llama(llama)
+ChatViewModel::ChatViewModel(SolverClient &solver, LlamaServer &llama, QObject *parent)
+    : QAbstractListModel(parent), m_solver(solver), m_llama(llama)
 {
-    m_agent.m_onThinking = [this](const std::string &) { setThinking(true); };
-    m_agent.m_onText = [this](const std::string &piece) {
+    m_solver.m_callbacks.m_onThinking = [this](const std::string &) { setThinking(true); };
+    m_solver.m_callbacks.m_onText = [this](const std::string &piece) {
         setThinking(false);
         if (m_items.isEmpty() || m_items.last().m_kind != Assistant || m_items.last().m_finished)
             append({Assistant, {}, {}, false});
         m_items.last().m_text += QString::fromStdString(piece);
         changed(int(m_items.size()) - 1);
     };
-    m_agent.m_onToolStarted = [this](const std::string &tool, const std::string &arguments) {
+    m_solver.m_callbacks.m_onToolStarted = [this](const std::string &tool, const std::string &arguments) {
         setThinking(false);
         if (!m_items.isEmpty())
             m_items.last().m_finished = true;
         append({Tool, QString::fromStdString(readableName(tool)), QString::fromStdString(arguments), false});
     };
-    m_agent.m_onToolFinished = [this](const std::string &, const ToolResult &result) {
+    m_solver.m_callbacks.m_onToolFinished = [this](const std::string &, const ToolResult &result) {
         Item &item = m_items.last();
         item.m_finished = true;
         item.m_failed = !result.m_ok;
@@ -35,7 +35,7 @@ ChatViewModel::ChatViewModel(Agent &agent, LlamaServer &llama, QObject *parent)
         item.m_detail += "\n" + reply;
         changed(int(m_items.size()) - 1);
     };
-    m_agent.m_onFinished = [this](const std::string &error) {
+    m_solver.m_callbacks.m_onChatFinished = [this](const std::string &error) {
         setThinking(false);
         if (!m_items.isEmpty()) {
             m_items.last().m_finished = true;
@@ -53,15 +53,15 @@ void ChatViewModel::send(const QString &text)
         return;
     append({User, text.trimmed(), {}});
     setThinking(true);
-    m_agent.send(m_llama.endpoint(), text.trimmed().toStdString());
+    m_solver.sendChat(m_llama.endpoint(), text.trimmed().toStdString());
     emit runningChanged();
 }
 
-void ChatViewModel::stop() { m_agent.stop(); }
+void ChatViewModel::stop() { m_solver.stopChat(); }
 
 void ChatViewModel::clear()
 {
-    m_agent.clear();
+    m_solver.clearChat();
     beginResetModel();
     m_items.clear();
     endResetModel();

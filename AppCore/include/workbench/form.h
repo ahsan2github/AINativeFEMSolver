@@ -6,7 +6,7 @@
 #include <vector>
 
 #include "json.h"
-#include "mcp_client.h"
+#include "tool.h"
 
 namespace workbench {
 

@@ -10,17 +10,24 @@ Every call is validated against schemas/api.json, then executed on one pyfem3d.S
 (part_tools.py) for the tools that build and mesh a part. Errors never raise: they come back as {"ok": False, ...} so the agent loop can show
 them to the model, which corrects the call and retries.
 
+Several threads may use one runner; it runs one call at a time. cancel(stop) ends the call that was given this stop event,
+also while it waits for its turn.
+
 Command line:  python fem3d_tools.py calls.json     (a JSON list of {"name": ..., "arguments": ...})
 """
 from __future__ import annotations
 
 import copy
 import json
+import logging
 import math
 import os
 import sys
+import threading
+import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import jsonschema
 
@@ -39,6 +46,18 @@ _SURFACE_ARGS = {
     "query_temperature": ["surface"],
     "query_heat_flow": ["surface"],
 }
+
+READ_ONLY = {"list_materials", "describe_model", "query_temperature", "query_heat_flow", "query_energy_balance"}
+_STARTS_A_MODEL = {"create_voxel_grid", "create_part", "load_mesh"}
+_NOT_REPLAYED = READ_ONLY | {"solve_steady", "solve_transient", "export_vtk"}      # they do not build the model
+CANCELLED = "cancelled by the user"
+_log = logging.getLogger("fem3d")      # writes nothing unless debug_log.py turned it on
+_REPORT_INTERVAL = 0.1        # seconds between two progress reports
+
+
+class Cancelled(Exception):
+    def __init__(self):
+        super().__init__(CANCELLED)
 
 
 def _import_pyfem3d():
@@ -121,12 +140,29 @@ class ToolRunner:
         self.session.load_material_library(str(materials_path))   # ValueError says which entry is wrong
         self.part = PartTools(self.session, self.pyfem3d, mesher)
         self.log: list[dict] = []          # every call and its reply, for transcripts and training data
+        self.on_progress: Callable[[str, float | None], None] | None = None    # (text, fraction done or None)
+        self.on_change: Callable[[str], None] | None = None     # after a tool that may have changed the model
+        self._turn = threading.RLock()     # whoever holds it may use the session and the part
+        self._state = threading.Lock()     # guards _stop
+        self._stop: threading.Event | None = None               # of the running call
+        self._reported = 0.0
+
+    @contextmanager
+    def _exclusive(self, stop: threading.Event | None = None):
+        while not self._turn.acquire(timeout=0.1):
+            if stop is not None and stop.is_set():
+                raise Cancelled
+        try:
+            yield
+        finally:
+            self._turn.release()
 
     # ---------------------------------------------------------------- model-facing tool list
     def surface_names(self) -> list[str]:
         """Names (and aliases) of the current surfaces; empty while there is no voxel grid or mesh."""
         try:
-            description = self.session.describe_model()
+            with self._exclusive():
+                description = self.session.describe_model()
         except ValueError:
             return []
         names = []
@@ -139,10 +175,22 @@ class ToolRunner:
         """Names (and aliases) of the library materials."""
         return [name for material in self.session.list_materials().materials for name in (material.name, *material.aliases)]
 
-    def tools(self, with_surface_enums: bool = True) -> list[dict]:
+    def describe(self, stop: threading.Event | None = None) -> dict:
+        """{"model": the describe_model result} or, without a model, {"model": None, "message": what to do next}."""
+        with self._exclusive(stop):
+            try:
+                return {"model": to_plain(self.session.describe_model())}
+            except (ValueError, RuntimeError) as error:
+                return {"model": None, "message": str(error)}
+
+    def tools(self, with_surface_enums: bool = True, stop: threading.Event | None = None) -> list[dict]:
         """OpenAI-style tool definitions. With a model present, surface arguments become enums of the
         current names, so the model cannot invent a surface that does not exist. The same is done for
         the library material names."""
+        with self._exclusive(stop):
+            return self._tools(with_surface_enums)
+
+    def _tools(self, with_surface_enums: bool) -> list[dict]:
         materials = self.material_names()
         solids = self.session.solid_names()
         surfaces = self.surface_names() if with_surface_enums else []
@@ -178,10 +226,70 @@ class ToolRunner:
             return self.part
         return self.session
 
-    def call(self, name: str, arguments: dict | str | None = None) -> dict:
-        reply = self._call(name, arguments)
-        self.log.append({"name": name, "arguments": arguments, "reply": reply})
-        return reply
+    def call(self, name: str, arguments: dict | str | None = None, stop: threading.Event | None = None) -> dict:
+        try:
+            with self._exclusive(stop):
+                self._begin(stop)
+                _log.debug("%s %s", name, arguments)      # before the call: it may crash
+                started = time.monotonic()
+                try:
+                    reply = self._call(name, arguments)
+                finally:
+                    with self._state:
+                        self._stop = None
+                _log.debug("%s: %s after %.3f s", name, "ok" if reply["ok"] else reply["error"], time.monotonic() - started)
+                self.log.append({"name": name, "arguments": arguments, "reply": reply})
+                if self.on_change and name in self.functions and name not in READ_ONLY:
+                    self.on_change(name)          # also if it failed: it may have changed something before that
+                return reply
+        except Cancelled as exception:
+            return {"ok": False, "function": name, "error": str(exception)}
+
+    def _begin(self, stop: threading.Event | None) -> None:
+        """Forget an old cancel(), unless it was meant for this call."""
+        with self._state:
+            if stop is not None and stop.is_set():
+                raise Cancelled
+            self.session.clear_cancel()
+            self.part.cancelled.clear()
+            self._stop = stop
+
+    def cancel(self, stop: threading.Event) -> None:
+        """End the call that was started with this stop event; from any thread. A solve ends at its next check, a mesher at once."""
+        _log.debug("cancel")
+        with self._state:
+            stop.set()
+            if self._stop is stop:
+                self.session.cancel()
+                self.part.cancelled.set()
+
+    def replay(self, calls: list[dict]) -> list[str]:
+        """Rebuild a model from the calls that made it, in a new runner. Returns the errors. Solves are not repeated."""
+        starts = [index for index, call in enumerate(calls) if call["name"] in _STARTS_A_MODEL]
+        first = starts[-1] if starts else 0
+        replies = self.run([call for index, call in enumerate(calls) if call["name"] not in _NOT_REPLAYED
+                            and (index >= first or call["name"] == "set_solver_options")])
+        return [f"{reply['function']}: {reply['error']}" for reply in replies if not reply["ok"]]
+
+    def write_geometry(self, stem: Path) -> Path | None:
+        """The current shape as a file for display, in mm: .brep for a part, .obj for a voxel grid or loaded mesh. None: nothing to show."""
+        with self._exclusive():
+            if self.part.part is None:
+                return self.part.write_surface(stem)
+            part = copy.deepcopy(self.part.part)
+        return self.part.write_shape(part, stem)          # takes a second, so other calls may run meanwhile
+
+    def _report(self, text: str, fraction: float | None = None) -> None:
+        if self.on_progress and time.monotonic() - self._reported >= _REPORT_INTERVAL:
+            self._reported = time.monotonic()
+            self.on_progress(text, fraction)
+
+    def _report_solve(self, progress) -> None:
+        if progress.step:
+            self._report(f"Time step {progress.step}, t = {progress.time:.4g} of {progress.end_time:.4g} s",
+                         min(1.0, progress.time / progress.end_time))
+        else:
+            self._report(f"Iteration {progress.iteration + 1}, residual {progress.residual:.2e}")
 
     def _call(self, name: str, arguments: dict | str | None) -> dict:
         def error(msg: str) -> dict:
@@ -205,12 +313,19 @@ class ToolRunner:
         errors = sorted(self._validators[name].iter_errors(arguments), key=lambda err: list(err.absolute_path))
         if errors:
             return error("; ".join(_describe_validation_error(err) for err in errors[:3]))
+        self._reported = 0.0                               # the first report of a call is never skipped
+        if name == "generate_mesh":
+            self._report("Meshing")
         try:
+            if self.on_progress:
+                self.session.set_progress(self._report_solve)
             result = getattr(self.handler(name), name)(**arguments)
             if name == "create_voxel_grid":
                 self.part.close()
         except (ValueError, RuntimeError, TypeError) as exception:
             return error(str(exception))
+        finally:
+            self.session.set_progress(None)                # the session must not keep this object alive
         return {"ok": True, "function": name, "result": to_plain(result)}
 
     def run(self, calls: list[dict], stop_on_error: bool = False) -> list[dict]:

@@ -1,5 +1,7 @@
 #include "qtplatform.h"
 
+#include "debuglog.h"
+
 #include <QDir>
 #include <QNetworkProxy>
 #include <QNetworkReply>
@@ -29,7 +31,11 @@ public:
         QObject::connect(m_process, &QProcess::readyReadStandardOutput, m_process,
                          [this] { read(m_output, m_process->readAllStandardOutput(), m_onOutputLine); });
         QObject::connect(m_process, &QProcess::readyReadStandardError, m_process,
-                         [this] { read(m_errors, m_process->readAllStandardError(), m_onErrorLine); });
+                         [this] { read(m_errors, m_process->readAllStandardError(), [this](const std::string &line) {
+                             qCInfo(processLog).noquote() << m_name << "wrote:" << QString::fromStdString(line);
+                             if (const auto call = m_onErrorLine)
+                                 call(line);
+                         }); });
         QObject::connect(m_process, &QProcess::finished, m_process, [this](int code, QProcess::ExitStatus status) {
             exited(status == QProcess::CrashExit ? "it crashed" : "it ended with exit code " + std::to_string(code));
         });
@@ -38,6 +44,9 @@ public:
                 QTimer::singleShot(0, m_process, [this] { exited(m_process->errorString().toStdString()); });
         });
         QObject::connect(m_process, &QProcess::started, m_process, [this] { joinJob(); });
+
+        m_name = QString::fromStdString(spec.m_program).section('/', -1).section('\\', -1);
+        qCInfo(processLog).noquote() << "starting" << spec.m_program.c_str();       // not the arguments: they have the API key
 
         QStringList arguments;
         for (const std::string &argument : spec.m_arguments)
@@ -66,8 +75,9 @@ public:
             return;
         QProcess *process = std::exchange(m_process, nullptr);
         process->disconnect();
+        qCInfo(processLog).noquote() << "stopping" << m_name;
         if (process->state() != QProcess::NotRunning) {
-            process->closeWriteChannel();               // how MCP asks a server to end
+            process->closeWriteChannel();               // how the solver process is asked to end
             if (!process->waitForFinished(200)) {
                 process->kill();
                 process->waitForFinished(1000);
@@ -93,6 +103,7 @@ private:
 
     void exited(const std::string &reason)
     {
+        qCWarning(processLog).noquote() << m_name << "has ended:" << QString::fromStdString(reason);
         const auto call = m_onExit;
         if (call)
             call(reason);
@@ -110,6 +121,7 @@ private:
 
     void *m_job;
     QProcess *m_process = nullptr;
+    QString m_name;                     // for the log
     QByteArray m_output, m_errors;
 };
 

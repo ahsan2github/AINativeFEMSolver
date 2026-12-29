@@ -1,6 +1,6 @@
 # Intel MKL for the PARDISO solver. Optional: without it FEM3D builds with the Eigen solvers only.
 #   pip install mkl-static          (also installs the headers and the OpenMP runtime)
-# or an Intel oneAPI installation (MKLROOT), or -DFEM3D_MKL_ROOT=<folder with include/ and lib/>.
+# or an Intel oneAPI installation (MKLROOT, or its standard folder on Windows), or -DFEM3D_MKL_ROOT=<folder with include/ and lib/>.
 # MKL is linked statically, so only the small OpenMP runtime is needed next to the programs on Windows.
 #
 # Defines the target fem3d_mkl if MKL was found, and fem3d_copy_runtime(<target>).
@@ -14,10 +14,16 @@ if(FEM3D_USE_MKL)
             OUTPUT_VARIABLE FEM3D_MKL_PIP OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
         list(APPEND FEM3D_MKL_HINTS "${FEM3D_MKL_PIP}")
     endif()
-    list(REMOVE_ITEM FEM3D_MKL_HINTS "")
-    if(DEFINED ENV{MKLROOT})   # oneAPI keeps the OpenMP runtime with the compiler
+    # oneAPI keeps the OpenMP runtime with the compiler. It sets MKLROOT only in its own command prompt.
+    if(DEFINED ENV{MKLROOT})
         list(APPEND FEM3D_MKL_HINTS "$ENV{MKLROOT}/../../compiler/latest")
     endif()
+    if(WIN32)
+        set(program_files "ProgramFiles(x86)")
+        set(oneapi "$ENV{${program_files}}/Intel/oneAPI")
+        list(APPEND FEM3D_MKL_HINTS "${oneapi}/mkl/latest" "${oneapi}/compiler/latest")
+    endif()
+    list(REMOVE_ITEM FEM3D_MKL_HINTS "")
 
     set(CMAKE_FIND_LIBRARY_SUFFIXES_SAVED ${CMAKE_FIND_LIBRARY_SUFFIXES})
     set(CMAKE_FIND_LIBRARY_SUFFIXES "${CMAKE_STATIC_LIBRARY_SUFFIX}")

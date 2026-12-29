@@ -7,13 +7,10 @@ project(FEM3DAppCore VERSION 1.0 LANGUAGES CXX)
 find_package(nlohmann_json CONFIG REQUIRED)     # from vcpkg.json in the project root
 
 add_library(fem3d_appcore STATIC
-    src/agent.cpp
-    src/chat_client.cpp
     src/commands.cpp
     src/form.cpp
     src/llama_server.cpp
-    src/mcp_client.cpp
-    src/solver_service.cpp
+    src/solver_client.cpp
 )
 add_library(FEM3D::AppCore ALIAS fem3d_appcore)
 target_compile_features(fem3d_appcore PUBLIC cxx_std_17)

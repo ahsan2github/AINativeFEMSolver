@@ -2,6 +2,7 @@
 //   FEM3D_TEST_MODEL=<file.gguf>    also runs an analysis by chat with this model
 //   FEM3D_TEST_SHOTS=<folder>       saves pictures of the window
 #include <QPalette>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
@@ -10,22 +11,39 @@
 #include <QStyleHints>
 #include <QtTest>
 
+#include "platform/debuglog.h"
 #include "platform/qtplatform.h"
 #include "viewmodels/chatviewmodel.h"
 #include "viewmodels/commandsviewmodel.h"
 #include "viewmodels/geometryviewmodel.h"
 #include "viewmodels/settingsviewmodel.h"
 
+#include <windows.h>
+#include <tlhelp32.h>
+
 using State = SettingsViewModel::State;
+
+// The python.exe that this program has started; 0: none.
+static qint64 solverProcessId()
+{
+    qint64 found = 0;
+    const HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof entry;
+    for (BOOL more = Process32FirstW(snapshot, &entry); more; more = Process32NextW(snapshot, &entry))
+        if (entry.th32ParentProcessID == GetCurrentProcessId() && QString::fromWCharArray(entry.szExeFile) == "python.exe")
+            found = entry.th32ProcessID;
+    CloseHandle(snapshot);
+    return found;
+}
 
 class TestWorkbench : public QObject
 {
     Q_OBJECT
 
     QtPlatform m_platform;
-    workbench::SolverService m_solver{m_platform};
+    workbench::SolverClient m_solver{m_platform};
     workbench::LlamaServer m_llama{m_platform};
-    workbench::Agent m_agent{m_platform, m_solver};
     std::unique_ptr<CommandsViewModel> m_commands;
     std::unique_ptr<SettingsViewModel> m_settings;
     std::unique_ptr<ChatViewModel> m_chat;
@@ -124,7 +142,7 @@ private slots:
         QTest::failOnWarning(QRegularExpression("qrc:|TypeError|ReferenceError|Unable to assign"));
         m_commands = std::make_unique<CommandsViewModel>(m_solver);
         m_settings = std::make_unique<SettingsViewModel>(m_solver, m_llama);
-        m_chat = std::make_unique<ChatViewModel>(m_agent, m_llama);
+        m_chat = std::make_unique<ChatViewModel>(m_solver, m_llama);
         m_geometry = std::make_unique<GeometryViewModel>(m_solver);
         connect(m_settings.get(), &SettingsViewModel::solverChanged, m_commands.get(), &CommandsViewModel::solverChanged);
         m_engine = std::make_unique<QQmlApplicationEngine>();
@@ -262,7 +280,7 @@ private slots:
         QVERIFY(click("Geometry"));
         const auto run = [&](const char *tool, const char *arguments) {
             const int before = int(m_commands->activities().size());
-            m_solver.run(tool, workbench::Json::parse(arguments), workbench::Origin::User);
+            m_solver.run(tool, workbench::Json::parse(arguments));
             return finished(before + 1) && m_commands->activities().constFirst().toMap().value("ok").toBool();
         };
         QVERIFY(run("create_part", "{}"));
@@ -300,6 +318,51 @@ private slots:
         QVERIFY(click("Reset view"));
         picture("view_reset");
         QVERIFY(click("Thermal Analysis"));
+    }
+
+    // The three things that must never go wrong for the user: a solve can be watched and cancelled, and it can crash.
+    void solveShowsProgressAndCanBeCancelled()
+    {
+        const auto run = [&](const char *tool, const char *arguments) {
+            const int before = int(m_commands->activities().size());
+            m_solver.run(tool, workbench::Json::parse(arguments));
+            return finished(before + 1) && m_commands->activities().constFirst().toMap().value("ok").toBool();
+        };
+        QVERIFY(run("create_voxel_grid", R"({"size":[0.05,0.05,0.05],"voxel_size":0.005})"));
+        QVERIFY(run("set_material", R"({"name":"steel","conductivity":50,"density":7900,"specific_heat":480})"));
+        QVERIFY(click("Transient"));
+        QVERIFY(type("End time", "90000"));
+        QVERIFY(type("Time step", "1"));
+        const int before = int(m_commands->activities().size());
+        QVERIFY(click("Run"));
+        QTRY_VERIFY(m_commands->progress() > 0);
+        QVERIFY(m_commands->progressText().contains("Time step"));
+        auto *bar = m_window->findChild<QQuickItem *>("solverProgress");
+        QVERIFY(bar && bar->isVisible());
+        picture("solve_progress");
+        QVERIFY(click("Cancel"));
+        QVERIFY(finished(before + 1));
+        QCOMPARE(result("Error"), "cancelled by the user");
+        QVERIFY(!bar->isVisible());
+        QCOMPARE(m_settings->solverState(), State::Ready);
+    }
+
+    void crashOfTheSolverKeepsTheWindowAndTheModel()
+    {
+        const int before = int(m_commands->activities().size());
+        QVERIFY(m_solver.model().is_object());
+        const auto nodes = m_solver.model()["nodes"];
+        m_solver.run("solve_transient", {{"end_time", 90000}, {"time_step", 1}});
+        QTRY_VERIFY(m_commands->progress() > 0);
+        const qint64 id = solverProcessId();
+        QVERIFY(id > 0);
+        QCOMPARE(QProcess::execute("taskkill", {"/F", "/PID", QString::number(id)}), 0);
+        QVERIFY(finished(before + 1));
+        QVERIFY(!m_commands->activities().constFirst().toMap().value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(m_settings->solverState(), State::Ready, 30000);
+        QVERIFY(m_settings->solverMessage().contains("restarted"));
+        QVERIFY(m_solver.model().is_object() && m_solver.model()["nodes"] == nodes);
+        picture("solver_restarted");
     }
 
     void solverErrorsAreShown()
@@ -362,6 +425,35 @@ private slots:
         hints->unsetColorScheme();
     }
 
+    void debugLogIsWrittenWhileItExists()
+    {
+        QTemporaryDir folder(QDir::tempPath() + QString::fromUtf8("/fem3d_log_\xC3\xBC_XXXXXX"));      // u umlaut: user names have such letters
+        const auto restart = [&] {
+            m_settings->startSolver();
+            return QTest::qWaitFor([&] { return m_settings->solverState() == State::Ready; }, 30000);
+        };
+        const auto text = [&](const char *name) {
+            QFile file(folder.filePath(name));
+            return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()) : QString();
+        };
+        {
+            const DebugLog log(folder.path());
+            QVERIFY(restart());
+            const int before = int(m_commands->activities().size());
+            m_solver.run("list_materials", workbench::Json::object());
+            QVERIFY(finished(before + 1));
+            QCOMPARE(QProcess::execute("taskkill", {"/F", "/PID", QString::number(solverProcessId())}), 0);
+            QTRY_VERIFY(m_settings->solverState() != State::Ready);
+            QTRY_COMPARE_WITH_TIMEOUT(m_settings->solverState(), State::Ready, 30000);
+        }
+        QVERIFY(text("workbench.log").contains("python.exe has ended"));
+        QVERIFY(text("solver.log").contains("list_materials"));
+        const QString workbench = text("workbench.log"), solver = text("solver.log");
+        QVERIFY(restart());                                     // logging is off again
+        QCOMPARE(text("workbench.log"), workbench);
+        QVERIFY(text("solver.log").count(" start, Python") == solver.count(" start, Python"));
+    }
+
     void analysisByChat()
     {
         const QString model = qEnvironmentVariable("FEM3D_TEST_MODEL");
@@ -408,10 +500,8 @@ private slots:
     void cleanupTestCase()
     {
         m_engine.reset();
-        m_agent.stop();
         m_llama.m_onStateChanged = nullptr;
-        m_solver.m_onStateChanged = m_solver.m_onModelChanged = m_solver.m_onBusyChanged = m_solver.m_onGeometryChanged = nullptr;
-        m_solver.m_onActivity = nullptr;
+        m_solver.m_callbacks = {};
         m_solver.stop();
         m_llama.stop();
         QSettings().clear();

@@ -6,7 +6,7 @@
 
 #include "workbench/commands.h"
 #include "workbench/form.h"
-#include "workbench/solver_service.h"
+#include "workbench/solver_client.h"
 
 // Menus, tabs, the form of the selected command, and the results of everything that was run.
 class CommandsViewModel : public QObject
@@ -24,13 +24,16 @@ class CommandsViewModel : public QObject
     Q_PROPERTY(QVariantList fields READ fields NOTIFY fieldsChanged)
     Q_PROPERTY(QVariantMap errors READ errors NOTIFY errorsChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
+    Q_PROPERTY(bool cancellable READ cancellable NOTIFY busyChanged)        // a run from a form; the chat has its own stop
+    Q_PROPERTY(QString progressText READ progressText NOTIFY progressChanged)
+    Q_PROPERTY(double progress READ progress NOTIFY progressChanged)        // 0 to 1; negative: unknown
     Q_PROPERTY(QVariantList activities READ activities NOTIFY activitiesChanged)
     Q_PROPERTY(int shownActivity READ shownActivity WRITE setShownActivity NOTIFY shownActivityChanged)
     Q_PROPERTY(QVariantList results READ results NOTIFY shownActivityChanged)
     Q_PROPERTY(QString modelSummary READ modelSummary NOTIFY modelChanged)
 
 public:
-    explicit CommandsViewModel(workbench::SolverService &solver, QObject *parent = nullptr);
+    explicit CommandsViewModel(workbench::SolverClient &solver, QObject *parent = nullptr);
 
     QVariantList menus() const;
     int currentMenu() const { return m_menu; }
@@ -42,6 +45,9 @@ public:
     QVariantList fields() const { return m_fieldList; }
     QVariantMap errors() const { return m_errors; }
     bool busy() const { return m_solver.busy(); }
+    bool cancellable() const { return m_solver.cancellable(); }
+    QString progressText() const { return QString::fromStdString(m_solver.progressText()); }
+    double progress() const { return m_solver.progress(); }
     QVariantList activities() const { return m_activities; }          // newest first
     int shownActivity() const { return m_shown; }
     void setShownActivity(int row);
@@ -53,6 +59,7 @@ public:
     Q_INVOKABLE QString value(const QString &field) const;
     Q_INVOKABLE void setValue(const QString &field, const QString &text);
     Q_INVOKABLE void run();
+    Q_INVOKABLE void cancel() { m_solver.cancel(); }
 
 public slots:
     void solverChanged();                   // the solver connected, or stopped
@@ -63,6 +70,7 @@ signals:
     void fieldsChanged();
     void errorsChanged();
     void busyChanged();
+    void progressChanged();
     void activitiesChanged();
     void shownActivityChanged();
     void modelChanged();
@@ -71,7 +79,7 @@ private:
     void updateFields();
     void addActivity(const workbench::Activity &activity);
 
-    workbench::SolverService &m_solver;
+    workbench::SolverClient &m_solver;
     int m_menu = 1;                         // Geometry
     workbench::Command m_command;
     std::vector<workbench::FormField> m_fields;

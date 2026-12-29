@@ -7,6 +7,8 @@
 //   14.9                                                                                constant
 //   {"value": 14, "temperature_coefficient": 0.0012, "reference_temperature": 293.15}   linear in T
 //   {"temperatures": [300, 400], "values": [14.9, 16.6]}                                table
+#include <array>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,7 @@ struct MaterialRecord {
   std::vector<std::string> m_aliases;
   std::string m_description, m_source;
   std::vector<std::string> m_warnings;   // plausible but suspicious data, passed on when it is used
+  std::optional<std::array<Real, 2>> m_tableRange;   // temperatures covered by a table the user typed in, K
   std::string text() const;              // one-line summary of the properties
 };
 

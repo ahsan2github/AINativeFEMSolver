@@ -39,11 +39,11 @@ Earlier the same day: the JSON API, `Session`, the Python tool layer and the Win
 | JSON dispatcher `ToolRunner` | Done | `python/fem3d_tools.py` |
 | Example: demo plate as 15 tool calls | Done, runs clean | `examples/plate_laser.json` |
 | C++ tests | 57/57 pass (34 core + 12 Session + 4 material library + 7 mesh import) | `tests/*.cpp` (gtest) |
-| Python tests | 39/39 pass (35 here + 4 in `../Meshing/tests`), 2026-12-24 | `tests/python/`, `../Meshing/tests/` (pytest) |
+| Python tests | 54/54 pass (50 here + 4 in `../Meshing/tests`), 2026-12-28 | `tests/python/`, `../Meshing/tests/` (pytest) |
 | Linux build (g++ 11) | Passes | — |
 | Windows build (MSVC 19.44, VS 2022 Community) | Passes, 0 warnings | `build_msvc.bat` |
 | Booklet section on Session/API | Done | booklet link above |
-| Agent loop `agent.py` | Written, tested with scripted model (14/14 pytest); **live run with Jan pending** | `python/agent.py`, `tests/python/test_agent.py` |
+| Chat loop `orchestrator.py` | Used by the workbench (through `server.py`) and from the command line | `python/orchestrator.py`, `tests/python/test_orchestrator.py` |
 | Evaluation set + success rate | Not started | planned `examples/eval/` |
 | Fine-tuning (optional) | Not started | — |
 | Slides / demo script | Not started | — |
@@ -85,8 +85,11 @@ include/session.h, src/session.cpp      ** Session: the API behind the tools
 src/bindings.cpp                        ** pybind11 module pyfem3d
 python/fem3d_tools.py                   ** ToolRunner (dispatcher) + CLI
 examples/plate_laser.json               ** demo as tool calls
-python/agent.py                         ** agent loop: model <-> ToolRunner (section 7.1)
-tests/python/test_agent.py              ** 6 pytest cases for the loop (scripted model, no LLM)
+python/orchestrator.py                  ** chat loop: model <-> ToolRunner; also a command-line program (section 7.1)
+python/server.py                        ** the solver process of the workbench; its messages are listed at the top
+python/debug_log.py                     ** log files, only if FEM3D_LOG_DIR is set (workbench --debug)
+python/mcp_server.py                    ** optional: the same tools for other MCP clients
+tests/python/test_orchestrator.py, test_server.py, test_mcp_server.py   ** no LLM needed
 runs/                                   ** one JSONL log per agent run (gitignored)
 tests/test_session.cpp                  ** 12 gtest cases for Session
 tests/python/test_tools.py              ** 8 pytest cases for the JSON layer
@@ -184,14 +187,16 @@ python python/fem3d_tools.py examples/plate_laser.json
 ### 5.2 PARDISO (Intel MKL, optional)
 - `LinearSolverType::Pardiso` (tool name `pardiso`) = PARDISO LDLT for Picard, LU for Newton, through Eigen's wrapper.
   `auto` uses it when the build has it, so nobody has to choose it.
-- `cmake/mkl.cmake` looks for MKL: `-DFEM3D_MKL_ROOT`, `MKLROOT` (oneAPI), then `pip install mkl-static`, which
-  `build_msvc.bat` runs. Not found = the build works without it; `-DFEM3D_USE_MKL=OFF` skips it.
-- MKL is linked statically; only `libiomp5md.dll` is copied next to the programs and `pyfem3d.pyd`. The binaries get large
-  (about 180 MB on Linux).
+- `cmake/mkl.cmake` looks for MKL: `-DFEM3D_MKL_ROOT`, `MKLROOT` (oneAPI), `pip install mkl-static`, which
+  `build_msvc.bat` runs, then the standard folder of oneAPI (used on this PC since 2026-12-28: oneAPI 2025.3). Not found = the build works without it; `-DFEM3D_USE_MKL=OFF` skips it.
+- MKL is linked statically; only `libiomp5md.dll` is copied next to the programs and `pyfem3d.pyd`, and into the zip with
+  the licence texts. The binaries get large (about 180 MB on Linux, `pyfem3d.pyd` 82 MB on Windows).
 - PARDISO replaces zero pivots instead of failing, so a model without a temperature reference could give a wrong answer
   silently; `PardisoSolver::compute` checks the pivot count and throws the usual "singular" message.
 - Time per Newton iteration, Tet10 cube, 2 cores: 22.5k nodes SparseLU 7.5 s, BiCGSTAB 2.0 s, PARDISO 0.22 s;
   50k nodes 0.7 s; 117k nodes 3.5 s and 1.4 GB. `generate_mesh` allows 200000 nodes with PARDISO, 60000 without.
+- Laser plate with a hole, Gmsh mesh of 32,523 nodes, 5 time steps, 20 logical cores (2026-12-28): SparseLU 57.7 s, BiCGSTAB 33.5 s,
+  PARDISO 4.0 s, same maximum temperature. All 80 steps with PARDISO: 59 s.
 - `MKL_NUM_THREADS` limits the threads. Another solver (e.g. NVIDIA cuDSS) = one more `LinearSolver` subclass, an enum
   value and an optional CMake file like `mkl.cmake`. Eigen matrices are column-major; cuDSS wants CSR, so convert.
 
@@ -279,7 +284,10 @@ Path of a mesh: tools (`create_part`, `add_*`, `subtract_*`, `generate_mesh`) ->
 
 ## 7. What needs to be done next (in order)
 
-### 7.1 Agent loop — `python/agent.py` (written and tested 2026-12-09; LIVE RUN WITH JAN IS NEXT)
+### 7.1 Agent loop — `python/agent.py` (written and tested 2026-12-09)
+- **Changed 2026-12-28:** `agent.py` became `orchestrator.py`. It streams, can be stopped, and is the only chat loop (the C++ one
+  in AppCore is gone). `--no-oneof` is gone (`oneOf` is always removed); `--no-think` now sets `enable_thinking=false`. The text
+  below describes the first version.
 - Decided: runtime **Jan** (installed on the user's PC; local API server, OpenAI format, default
   `--base-url http://localhost:1337/v1`). Model: the Qwen ~9B the user has loaded in Jan (he called it "Qwen3.8-9B";
   get the exact id with `--list-models`). GPU assumed RTX 5070 12 GB (he did not confirm).
@@ -332,6 +340,7 @@ Path of a mesh: tools (`create_part`, `add_*`, `subtract_*`, `generate_mesh`) ->
 - Rehearse with the exact model and machine used on the day.
 
 ### 7.4b Optional: MCP server so Jan's chat window can drive the solver
+- **Built since then:** `python/mcp_server.py`, without an SDK. Not tested with Jan. The text below is the old plan.
 - Not built. Discussed: no ready-made MCP server fits (FEM3D's tools are custom; generic code-execution servers would
   bypass the validated schema). Plan: `python/mcp_server.py`, ~50 lines with the official MCP Python SDK
   (`pip install mcp`; check the installed version — SDK v2 reportedly removed `mcp.server.fastmcp`), using the

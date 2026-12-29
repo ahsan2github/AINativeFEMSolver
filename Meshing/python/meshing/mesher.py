@@ -1,6 +1,7 @@
 """The interface every mesher implements, and the registry that picks one by name."""
 from __future__ import annotations
 
+import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Callable
@@ -34,6 +35,9 @@ class Mesher(ABC):
     """
 
     name: str = "mesher"
+    # Set by the caller, from another thread, to stop generate() or convert(), which then raise MesherError. A mesher that
+    # takes long should look at it.
+    cancelled: threading.Event | None = None
 
     @abstractmethod
     def generate(self, part: Part, options: MeshOptions, output: str) -> None:

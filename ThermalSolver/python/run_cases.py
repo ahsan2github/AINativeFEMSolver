@@ -16,8 +16,8 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent import Agent, ChatClient, RUNS_DIR  # noqa: E402
-from fem3d_tools import ROOT  # noqa: E402
+from orchestrator import RUNS_DIR, ChatClient, run_problem  # noqa: E402
+from fem3d_tools import ROOT, ToolRunner  # noqa: E402
 
 # ---- settings -------------------------------------------------------------------------
 BASE_URL = "http://localhost:1337/v1"            # Jan's local API server
@@ -26,8 +26,7 @@ API_KEY = os.environ.get("JAN_API_KEY")          # None is fine while Jan has no
 TEMPERATURE = 0.2
 MAX_TOKENS = 8192                                 # per reply, thinking included
 MAX_TURNS = 30
-NO_THINK = False                                  # True appends /no_think (shorter Qwen3 replies)
-NO_ONEOF = False                                  # True if Jan rejects 'oneOf' in the tool schemas
+THINKING = True                                   # False: shorter replies
 OUTPUT_BASE = Path(r"C:\Users\ahsan\Desktop")  # results go to OUTPUT_BASE/output/<case name>/
 # ----------------------------------------------------------------------------------------
 
@@ -163,16 +162,16 @@ def main(argv: list[str]) -> int:
     problem = case["problem"]
     print(f"\n=== {name}: {case['title']}\n\nProblem:\n{problem}\n")
 
-    client = ChatClient(BASE_URL, MODEL, API_KEY, TEMPERATURE, MAX_TOKENS)
+    client = ChatClient(BASE_URL, MODEL, API_KEY, TEMPERATURE, MAX_TOKENS, THINKING)
     stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
     log_path = RUNS_DIR / f"{stamp}-{name}-{MODEL}.jsonl"
 
-    agent = Agent(client, max_turns=MAX_TURNS, no_oneof=NO_ONEOF, no_think=NO_THINK, log_path=log_path)
-    result = agent.run(problem)
+    runner = ToolRunner()
+    result = run_problem(client, problem, log_path, MAX_TURNS, runner=runner)
 
     # Export here rather than asking the model, so every case lands in its own folder.
     case_dir.mkdir(parents=True, exist_ok=True)
-    reply = agent.runner.call("export_vtk", {"path": str(case_dir / name)})
+    reply = runner.call("export_vtk", {"path": str(case_dir / name)})
     if reply["ok"]:
         print(f"\nVTK: {case_dir / name}.pvd  ({len(reply['result']['files']) - 1} .vtu files)")
     else:
@@ -180,9 +179,8 @@ def main(argv: list[str]) -> int:
 
     print("\n--- Hand solution (for checking; not shown to the model) ---")
     print(case["reference"])
-    print(f"\nstop reason: {result['stop']}")
     print(f"log: {log_path}")
-    return 0 if result["stop"] == "answer" else 1
+    return 0 if result["answer"] and not result["error"] else 1
 
 
 if __name__ == "__main__":

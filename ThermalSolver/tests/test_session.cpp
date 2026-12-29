@@ -234,6 +234,56 @@ TEST(Session, ChangingTheModelDiscardsResults) {
   expectError([&] { session.query_temperature("max"); }, "no results");
 }
 
+TEST(Session, ReportsProgressOfSolves) {
+  Session session = bar();
+  session.fix_temperature("left", 400);
+  std::vector<SolveProgress> reports;
+  session.set_progress([&](const SolveProgress& progress) { reports.push_back(progress); });
+  session.solve_steady();
+  ASSERT_GE(reports.size(), 2u);                 // before the first linear solve, and converged
+  EXPECT_EQ(reports.front().m_step, 0);
+  EXPECT_LT(reports.back().m_residual, 1e-6 * reports.front().m_residual);
+  reports.clear();
+  session.solve_transient(10, 1);
+  EXPECT_EQ(reports.front().m_step, 1);
+  EXPECT_EQ(reports.back().m_step, 10);
+  EXPECT_NEAR(reports.back().m_time, 10, 1e-9);
+  EXPECT_NEAR(reports.back().m_endTime, 10, 1e-9);
+}
+
+TEST(Session, CancelStopsASolveAndKeepsTheModel) {
+  Session session = bar();
+  session.fix_temperature("left", 400);
+  session.solve_steady();
+  int lastStep = 0;
+  session.set_progress([&](const SolveProgress& progress) {
+    lastStep = progress.m_step;
+    if (progress.m_step == 3) session.cancel();
+  });
+  EXPECT_THROW(session.solve_transient(1000, 1), SolveCancelled);
+  EXPECT_EQ(lastStep, 3);
+  EXPECT_NEAR(*session.query_temperature("max").m_value, 400, 1e-9);   // the earlier steady result
+  EXPECT_THROW(session.solve_steady(), SolveCancelled);                // until it is cleared
+  session.clear_cancel();
+  session.set_progress({});
+  EXPECT_EQ(session.solve_transient(5, 1).m_steps, 5);
+}
+
+TEST(Session, WarnsWhenASolveLeavesAMaterialTable) {
+  Session session = bar();
+  session.fix_temperature("left", 900);
+  session.fix_temperature("right", 300);
+  session.set_material_table("steel", {293.15, 400}, {14, 16});
+  const SolveResult outside = session.solve_steady();
+  ASSERT_EQ(outside.m_warnings.size(), 1u);
+  EXPECT_NE(outside.m_warnings[0].find("table of material 'steel'"), std::string::npos);
+  session.set_material_table("steel", {293.15, 1000}, {14, 16});
+  EXPECT_TRUE(session.solve_steady().m_warnings.empty());
+  session.set_material_table("steel", {293.15, 400}, {14, 16});
+  session.set_material("other", 5);                                    // now no element uses the table
+  EXPECT_TRUE(session.solve_steady().m_warnings.empty());
+}
+
 TEST(Session, ExportWritesStepsAndCollection) {
   Session session = bar();
   session.fix_temperature("left", 400);

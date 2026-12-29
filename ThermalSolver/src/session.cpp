@@ -509,6 +509,7 @@ MaterialResult Session::set_material_table(const std::string& name, const std::v
   if (!specific_heat.empty()) specificHeat = std::make_shared<TableProperty>(temperatures, specific_heat);
   MaterialRecord record;
   record.m_material = makeMaterial(name, conductivityTable, density.value_or(1.0), specificHeat);
+  record.m_tableRange = {temperatures.front(), temperatures.back()};
   record.m_hasDensity = density.has_value();
   record.m_warnings = std::move(warn);
   return addMaterial(fn, name, std::move(record), region_min, region_max, solid);
@@ -971,12 +972,28 @@ void Session::checkSolvable(const std::string& fn, bool transient) {
   }
 }
 
+// A table holds its end value outside its range, which would otherwise go unnoticed.
+void Session::warnOutsideTables(SolveResult& result) const {
+  const std::vector<int>& used = m_problem.m_mesh.m_material;
+  for (size_t id = 1; id < m_materials.size(); ++id) {
+    const auto& range = m_materials[id].m_tableRange;
+    if (!range || std::find(used.begin(), used.end(), static_cast<int>(id)) == used.end()) continue;
+    const auto [first, last] = *range;
+    if (result.m_minTemperature >= first - 0.5 && result.m_maxTemperature <= last + 0.5) continue;
+    result.m_warnings.push_back(
+        "temperatures reach " + fmt(result.m_minTemperature) + " to " + fmt(result.m_maxTemperature) + " K but the table of material '" +
+        m_materials[id].m_material.m_name + "' only covers " + fmt(first) + " to " + fmt(last) +
+        " K; its end values were used beyond that, so the result may be wrong. If the user gave a linear law, use "
+        "set_material with its temperature coefficients.");
+  }
+}
+
 SolveResult Session::solve_steady() {
   const std::string fn = "solve_steady";
   checkSolvable(fn, false);
   buildProblem();
   const auto t0 = std::chrono::steady_clock::now();
-  HeatSolver solver(m_problem, m_solverOpt);
+  HeatSolver solver(m_problem, m_solverOpt, monitor());
   const HeatResult res = solver.solveSteady();   // throws std::runtime_error if not converged
   m_results.clear();
   m_results.push_back({0, 0, res.m_T, res.m_T, res.m_reaction});
@@ -989,6 +1006,7 @@ SolveResult Session::solve_steady() {
   result.m_minTemperature = res.m_T.minCoeff();
   result.m_maxTemperature = res.m_T.maxCoeff();
   result.m_wallTime = std::chrono::duration<Real>(std::chrono::steady_clock::now() - t0).count();
+  warnOutsideTables(result);
   return result;
 }
 
@@ -1001,7 +1019,7 @@ SolveResult Session::solve_transient(Real end_time, Real time_step, int save_eve
   checkSolvable(fn, true);
   buildProblem();
   const auto clock0 = std::chrono::steady_clock::now();
-  HeatSolver solver(m_problem, m_solverOpt);
+  HeatSolver solver(m_problem, m_solverOpt, monitor());
 
   std::vector<Snapshot> saved;
   SolveResult result;
@@ -1033,6 +1051,7 @@ SolveResult Session::solve_transient(Real end_time, Real time_step, int save_eve
   result.m_iterations = res.totalIterations();
   result.m_finalTime = res.m_time;
   result.m_wallTime = std::chrono::duration<Real>(std::chrono::steady_clock::now() - clock0).count();
+  warnOutsideTables(result);
   return result;
 }
 
