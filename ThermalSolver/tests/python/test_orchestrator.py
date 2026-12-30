@@ -10,18 +10,22 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fem3d_tools import Cancelled, ToolRunner  # noqa: E402
+from mesh_fixtures import write_hex_msh  # noqa: E402
 from orchestrator import (ChatClient, ChatError, Orchestrator, ReplayClient, calls_from_text, run_problem,  # noqa: E402
                           without_thinking)
 
-BAR = [
-    {"name": "create_voxel_grid", "arguments": {"size": [0.01, 0.002, 0.002], "voxel_size": 0.001}},
-    {"name": "set_material", "arguments": {"name": "copper", "conductivity": 400, "density": 8960, "specific_heat": 385}},
-    {"name": "fix_temperature", "arguments": {"surface": "left", "temperature": 373.15}},
-    {"name": "fix_temperature", "arguments": {"surface": "right", "temperature": 293.15}},
-    {"name": "solve_steady", "arguments": {}},
-    {"name": "query_temperature", "arguments": {"stat": "max"}},
-]
+
+def bar_calls(mesh_path: str) -> list[dict]:
+    return [
+        {"name": "load_mesh", "arguments": {"path": mesh_path}},
+        {"name": "set_material", "arguments": {"name": "copper", "conductivity": 400, "density": 8960, "specific_heat": 385}},
+        {"name": "fix_temperature", "arguments": {"surface": "left", "temperature": 373.15}},
+        {"name": "fix_temperature", "arguments": {"surface": "right", "temperature": 293.15}},
+        {"name": "solve_steady", "arguments": {}},
+        {"name": "query_temperature", "arguments": {"stat": "max"}},
+    ]
 
 
 class Recorder(list):
@@ -37,24 +41,31 @@ def make(**options):
     return Orchestrator(ToolRunner(), events, **options), events
 
 
-def test_a_chat_runs_the_tools_and_answers():
+@pytest.fixture
+def bar_mesh(tmp_path):
+    return write_hex_msh(tmp_path / "bar.msh", (0.01, 0.002, 0.002), (10, 2, 2))
+
+
+def test_a_chat_runs_the_tools_and_answers(bar_mesh):
+    calls = bar_calls(bar_mesh)
     chat, events = make()
-    result = chat.send(ReplayClient(BAR, "bar done"), "copper bar")
-    assert result["answer"] == "bar done" and not result["error"] and result["tool_calls"] == len(BAR) and result["tool_errors"] == 0
+    result = chat.send(ReplayClient(calls, "bar done"), "copper bar")
+    assert result["answer"] == "bar done" and not result["error"] and result["tool_calls"] == len(calls) and result["tool_errors"] == 0
     assert events.of("tool_finished")[-1]["result"]["value"] == pytest.approx(373.15)
     assert [event["message"] for event in events.of("message")] == chat.messages
     assert "".join(event["text"] for event in events.of("text")) == "bar done"
 
 
-def test_run_problem_writes_a_log(tmp_path):
-    result = run_problem(ReplayClient(BAR), "copper bar", tmp_path / "run.jsonl", verbose=False)
+def test_run_problem_writes_a_log(tmp_path, bar_mesh):
+    result = run_problem(ReplayClient(bar_calls(bar_mesh)), "copper bar", tmp_path / "run.jsonl", verbose=False)
     log = [json.loads(line) for line in (tmp_path / "run.jsonl").read_text(encoding="utf-8").splitlines()]
     assert log[0]["type"] == "start" and log[-1]["answer"] == result["answer"]
 
 
-def test_errors_reach_the_model():
+def test_errors_reach_the_model(bar_mesh):
+    calls = bar_calls(bar_mesh)
     chat, _ = make()
-    client = ReplayClient([BAR[0], {"name": "fix_temperature", "arguments": {"surface": "nowhere", "temperature": 300}},
+    client = ReplayClient([calls[0], {"name": "fix_temperature", "arguments": {"surface": "nowhere", "temperature": 300}},
                            {"name": "fix_temperature", "arguments": '{"surf'}])
     result = chat.send(client, "bar with bad calls")
     assert result["tool_errors"] == 2 and result["answer"]
@@ -63,9 +74,9 @@ def test_errors_reach_the_model():
     assert chat.messages[-3]["tool_calls"][0]["function"]["arguments"] == "{}"          # the history stays valid
 
 
-def test_the_tools_follow_the_model():
+def test_the_tools_follow_the_model(bar_mesh):
     chat, _ = make()
-    client = ReplayClient(BAR[:1])
+    client = ReplayClient(bar_calls(bar_mesh)[:1])
     chat.send(client, "x")
     before, after = ({tool["function"]["name"]: tool["function"]["parameters"] for tool in tools} for _, tools in client.requests)
     assert "enum" not in before["fix_temperature"]["properties"]["surface"]
@@ -76,22 +87,24 @@ def test_the_tools_follow_the_model():
 
 def test_actions_of_the_user_are_told_once():
     chat, _ = make()
-    chat.note_action("create_voxel_grid", {"voxel_size": 1})
+    chat.note_action("import_cad", {"path": "part.step"})
     chat.send(ReplayClient([]), "first")
     chat.send(ReplayClient([]), "second")
     asked = [message["content"] for message in chat.messages if message["role"] == "user"]
-    assert '- create_voxel_grid {"voxel_size": 1}' in asked[0] and asked[0].endswith("first") and asked[1] == "second"
+    assert '- import_cad {"path": "part.step"}' in asked[0] and asked[0].endswith("first") and asked[1] == "second"
 
 
-def test_max_turns_stops():
+def test_max_turns_stops(bar_mesh):
     chat, _ = make(max_turns=2)
-    result = chat.send(ReplayClient(BAR), "x")
+    result = chat.send(ReplayClient(bar_calls(bar_mesh)), "x")
     assert not result["answer"] and "2 steps" in result["error"]
 
 
-def test_stop_during_a_solve_leaves_a_history_to_continue_from():
+def test_stop_during_a_solve_leaves_a_history_to_continue_from(tmp_path, bar_mesh):
+    block = write_hex_msh(tmp_path / "block.msh", (0.05, 0.05, 0.05), (10, 10, 10))
+    calls = bar_calls(bar_mesh)
     chat, events = make()
-    client = ReplayClient([{"name": "create_voxel_grid", "arguments": {"size": [0.05, 0.05, 0.05], "voxel_size": 0.005}}, BAR[1],
+    client = ReplayClient([{"name": "load_mesh", "arguments": {"path": block}}, calls[1],
                            {"name": "solve_transient", "arguments": {"end_time": 90000, "time_step": 1}}])
     chat.runner.on_progress = lambda text, fraction: fraction and chat.runner.cancel(client.stop)
     started = time.monotonic()
@@ -99,7 +112,7 @@ def test_stop_during_a_solve_leaves_a_history_to_continue_from():
     assert result["stopped"] and not result["error"] and time.monotonic() - started < 20
     assert "cancelled by the user" in chat.messages[-1]["content"]
     assert events.of("tool_finished")[-1]["ok"] is False
-    assert chat.send(ReplayClient([BAR[0]]), "again")["answer"]
+    assert chat.send(ReplayClient([calls[0]]), "again")["answer"]
 
 
 def test_restore_answers_the_call_that_crashed():

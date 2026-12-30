@@ -3,6 +3,7 @@
 // no solver types, so another file format can fill it too. importMesh() turns it into a Mesh: it checks the data, drops unused nodes,
 // finds the exterior and names the surfaces. That work is done here once, not in every mesher.
 #include <array>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -26,24 +27,11 @@ struct FacetSet {
   std::vector<std::vector<Index>> m_facets;
 };
 
-// A named surface given as geometry: the exterior faces that lie on the boundary of this shape.
-// Lets a cut keep its name whichever mesher made the mesh. axis is 0, 1 or 2.
-struct ShapeSurface {
-  std::string m_name;
-  std::string m_kind;         // "box": a = min, b = max;  "sphere": a = centre;  "cylinder": a = base centre;
-                              // "cylinder_side": the same without its flat ends
-  Point m_a{}, m_b{};
-  int m_axis = 2;
-  Real m_radius = 0;
-  Real m_length = 0;          // cylinder: along +axis; 0 means endless
-};
-
 struct MeshData {
   std::string m_source;       // for the model description, e.g. "gmsh"
   std::vector<Point> m_nodes;  // m
   std::vector<CellBlock> m_cells;
   std::vector<FacetSet> m_surfaces;
-  std::vector<ShapeSurface> m_shapes;
 };
 
 struct ImportedMesh {
@@ -52,6 +40,7 @@ struct ImportedMesh {
   std::vector<std::string> m_solids;      // names, in order of first appearance
   std::vector<int> m_solidOf;             // per element: index into solids
   std::vector<Real> m_solidVolume;
+  std::map<int, std::vector<Face>> m_cadFaces;   // 1-based BREP face id -> exterior faces (not shown in describe_model)
   std::vector<std::string> m_warnings;
 };
 

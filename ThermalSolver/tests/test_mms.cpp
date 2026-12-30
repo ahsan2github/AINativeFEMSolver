@@ -7,7 +7,7 @@
 //     Q(x, y, z)  = 3 pi^2 k T*(x, y, z)
 // T = T* is prescribed on the whole exterior (here T* = 0 there).
 //
-// Three meshes: N = 8, 16, 32 voxels per side (h = 1/8 -> 1/16 -> 1/32, two refinements).
+// Three meshes: N = 8, 16, 32 Hex8 cells per side (h = 1/8 -> 1/16 -> 1/32, two refinements).
 // Errors measured on each mesh:
 //     L2 norm       ||T_h - T*||                       expected order 2 for trilinear Hex8
 //     H1 seminorm   ||grad T_h - grad T*||             expected order 1
@@ -46,9 +46,8 @@ struct MmsErrors {
 };
 
 MmsErrors solveAndMeasure(int n) {
-  VoxelGrid grid(n, n, n, Vec3::Constant(1.0 / n));
   Problem problem;
-  problem.m_mesh = grid.buildMesh();
+  problem.m_mesh = boxMesh(n, n, n, 1.0 / n, 1.0 / n, 1.0 / n);
   problem.m_materials = {makeMaterial("mms", constant(kCond))};
   problem.addHeatKernels();
   problem.m_kernels.push_back(std::make_shared<SourceKernel>(source));

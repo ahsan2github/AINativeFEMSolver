@@ -9,9 +9,18 @@ qt_add_qml_module(fem3d_ui
     QML_FILES
         Main.qml
         Theme.qml
+        ButtonChrome.qml
+        IconGlyph.qml
+        PushButton.qml
+        StyledTextField.qml
+        StyledComboBox.qml
+        StyledSpinBox.qml
+        StyledCheckBox.qml
+        SegmentedToggle.qml
         MainMenu.qml
         ContextTabBar.qml
         CommandForm.qml
+        DefineSurface.qml
         FormField.qml
         ResultsPane.qml
         LlmSettings.qml

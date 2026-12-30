@@ -1,6 +1,8 @@
 #include "commandsviewmodel.h"
 
+#include <QDesktopServices>
 #include <QTime>
+#include <QUrl>
 
 using namespace workbench;
 
@@ -25,6 +27,7 @@ CommandsViewModel::CommandsViewModel(SolverClient &solver, QObject *parent) : QO
     m_solver.m_callbacks.m_onActivity = [this](const Activity &activity) { addActivity(activity); };
     m_solver.m_callbacks.m_onModelChanged = [this] {
         updateFields();                     // the surface names may be different now
+        emit tabsChanged();                 // updates action button tooltips such as Result Directory
         emit modelChanged();
     };
 }
@@ -42,20 +45,27 @@ QVariantList CommandsViewModel::groups() const
     QVariantList list;
     for (const CommandGroup &group : menuAt(m_menu).m_groups) {
         QVariantList commands;
-        for (const Command &command : group.m_commands)
-            commands << QVariantMap{{"label", q(command.m_label)}, {"planned", command.m_kind == CommandKind::Planned}};
+        for (const Command &command : group.m_commands) {
+            const bool isResultsDir = command.m_kind == CommandKind::Action && command.m_target == "open_results_folder";
+            commands << QVariantMap{{"label", q(command.m_label)}, {"planned", command.m_kind == CommandKind::Planned},
+                                    {"tooltip", isResultsDir ? resultsFolder() : QString()}};
+        }
         list << QVariantMap{{"label", q(group.m_label)}, {"commands", commands}};
     }
     return list;
 }
 
-QString CommandsViewModel::note() const { return q(menuAt(m_menu).m_note); }
+QString CommandsViewModel::note() const { return m_menuOpen ? q(menuAt(m_menu).m_note) : QString(); }
 
 QString CommandsViewModel::page() const
 {
     if (m_command.m_label.empty())
         return {};
-    return m_command.m_kind == CommandKind::Page ? q(m_command.m_target) : QStringLiteral("form");
+    if (m_command.m_kind == CommandKind::Page)
+        return q(m_command.m_target);
+    if (m_command.m_target == "define_surface")
+        return QStringLiteral("define_surface");
+    return QStringLiteral("form");
 }
 
 QString CommandsViewModel::description() const
@@ -68,13 +78,32 @@ QString CommandsViewModel::description() const
 
 void CommandsViewModel::selectMenu(int index)
 {
-    if (index < 0 || index >= int(workbench::menus().size()) || index == m_menu)
+    if (index < 0 || index >= int(workbench::menus().size()))
+        return;
+    const bool changed = index != m_menu;
+    if (!changed && m_menuOpen)
         return;
     m_menu = index;
-    m_command = {};
-    updateFields();
+    m_menuOpen = true;
+    if (changed) {
+        m_command = {};
+        updateFields();
+    }
     emit tabsChanged();
-    emit commandChanged();
+    if (changed)
+        emit commandChanged();
+}
+
+void CommandsViewModel::toggleMenu(int index)
+{
+    if (index < 0 || index >= int(workbench::menus().size()))
+        return;
+    if (m_menuOpen && index == m_menu) {
+        m_menuOpen = false;
+        emit tabsChanged();
+        return;
+    }
+    selectMenu(index);
 }
 
 void CommandsViewModel::selectCommand(int group, int command)
@@ -85,6 +114,11 @@ void CommandsViewModel::selectCommand(int group, int command)
     const Command &selected = groups[std::size_t(group)].m_commands[std::size_t(command)];
     if (selected.m_kind == CommandKind::Planned)
         return;
+    if (selected.m_kind == CommandKind::Action) {
+        if (selected.m_target == "open_results_folder")
+            openResultsFolder();
+        return;
+    }
     m_command = selected;
     m_errors.clear();
     updateFields();
@@ -148,6 +182,39 @@ void CommandsViewModel::run()
         m_solver.run(m_command.m_target, form.m_arguments);
 }
 
+void CommandsViewModel::defineCadSurface(const QString &name, const QVariantList &faces)
+{
+    const QString cleaned = name.trimmed();
+    m_errors.clear();
+    if (cleaned.isEmpty()) {
+        m_errors.insert(QStringLiteral("name"), tr("Required"));
+    } else {
+        const std::string raw = cleaned.toStdString();
+        bool valid = raw[0] >= 'a' && raw[0] <= 'z';
+        for (char letter : raw)
+            valid = valid && ((letter >= 'a' && letter <= 'z') || (letter >= '0' && letter <= '9') || letter == '_');
+        if (!valid)
+            m_errors.insert(QStringLiteral("name"), tr("Start with a lowercase letter and use only a-z, 0-9 and _"));
+    }
+    Json faceIds = Json::array();
+    for (const QVariant &entry : faces) {
+        bool ok = false;
+        const int faceId = entry.toInt(&ok);
+        if (ok && faceId >= 1)
+            faceIds.push_back(faceId);
+    }
+    if (faceIds.empty())
+        m_errors.insert(QStringLiteral("cad_faces"), tr("Click at least one face on the 3D model"));
+    emit errorsChanged();
+    if (!m_errors.isEmpty())
+        return;
+    m_solver.run("define_surface", {{"name", cleaned.toStdString()}, {"by", "cad_faces"}, {"cad_faces", std::move(faceIds)}},
+                 [this](const ToolResult &result) {
+                     if (result.m_ok)
+                         emit cadSurfaceDefined();
+                 });
+}
+
 void CommandsViewModel::solverChanged()
 {
     updateFields();
@@ -193,4 +260,52 @@ QString CommandsViewModel::modelSummary() const
     if (!model.is_object())
         return tr("No mesh yet");
     return q(model.value("mesh", std::string())) + tr(" elements, %1 nodes").arg(model.value("nodes", 0LL));
+}
+
+QVariantList CommandsViewModel::definedSurfaces() const
+{
+    QVariantList list;
+    const Json &model = m_solver.model();
+    if (model.is_object() && model.contains("surfaces") && model["surfaces"].is_array()) {
+        for (const Json &surface : model["surfaces"]) {
+            QStringList aliasList;
+            if (surface.contains("aliases") && surface["aliases"].is_array()) {
+                for (const Json &alias : surface["aliases"])
+                    if (alias.is_string())
+                        aliasList << q(alias.get<std::string>());
+            }
+            const QString areaText = surface.contains("area") && surface["area"].is_number()
+                ? QString::number(surface["area"].get<double>(), 'g', 4) : QStringLiteral("-");
+            list << QVariantMap{
+                {"name", q(surface.value("name", std::string()))},
+                {"aliases", aliasList.join(QStringLiteral(", "))},
+                {"faces", QString::number(surface.value("faces", 0LL))},
+                {"area", areaText},
+                {"description", q(surface.value("description", std::string()))},
+                {"pending", false},
+            };
+        }
+    }
+    if (m_solver.pendingSurfaces().is_array()) {
+        for (const Json &surface : m_solver.pendingSurfaces()) {
+            list << QVariantMap{
+                {"name", q(surface.value("name", std::string()))},
+                {"aliases", QString()},
+                {"faces", QString::number(surface.value("faces", 0LL))},
+                {"area", tr("Pending mesh")},
+                {"description", q(surface.value("description", std::string()))},
+                {"pending", true},
+            };
+        }
+    }
+    return list;
+}
+
+QString CommandsViewModel::resultsFolder() const { return q(m_solver.resultsFolder()); }
+
+void CommandsViewModel::openResultsFolder() const
+{
+    const QString folder = resultsFolder();
+    if (!folder.isEmpty())
+        QDesktopServices::openUrl(QUrl::fromLocalFile(folder));
 }

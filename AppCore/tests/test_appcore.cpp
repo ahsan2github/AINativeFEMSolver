@@ -49,7 +49,9 @@ struct FakePlatform : IPlatform {
   static Json modelMessage(bool grid) {
     Json tools = Json::parse(R"([{"name":"grid","description":"Makes it","parameters":{"properties":{"size":{}}},"read_only":false},
       {"name":"look","description":"","parameters":{},"read_only":true},{"name":"solve","description":"","parameters":{},"read_only":false}])");
-    Json message = {{"type", "model"}, {"model", nullptr}, {"message", "call grid first"}, {"tools", tools}};
+    Json message = {{"type", "model"}, {"model", nullptr}, {"message", "call grid first"}, {"tools", tools},
+                    {"pending_surfaces", Json::array({{{"name", "pre_face"}, {"faces", 1}}})},
+                    {"results_folder", grid ? "C:/temp/fem3d_run_1" : ""}};
     if (grid) message["model"] = {{"nodes", 8}}, message.erase("message");
     return message;
   }
@@ -61,7 +63,8 @@ struct FakePlatform : IPlatform {
     if (message["type"] != "call" || message["name"] == "solve") return;
     if (message["name"] == "grid") {
       say(modelMessage(true));
-      say({{"type", "geometry"}, {"path", "shape_" + std::to_string(message["id"].get<int>()) + ".obj"}, {"message", ""}});
+      say({{"type", "geometry"}, {"path", "shape_" + std::to_string(message["id"].get<int>()) + ".brep"},
+           {"mesh_path", "mesh_" + std::to_string(message["id"].get<int>()) + ".obj"}, {"message", ""}});
     }
     say({{"type", "reply"}, {"id", message["id"]}, {"ok", true}, {"result", {{"nodes", 8}}}});
   }
@@ -118,7 +121,8 @@ static void testTools() {
   });
   CHECK(solver.busy() && solver.cancellable());
   platform.run();
-  CHECK(done && !solver.busy() && geometries == 1 && !solver.geometryFile().empty());
+  CHECK(done && !solver.busy() && geometries == 1 && !solver.geometryFile().empty() && !solver.meshFile().empty());
+  CHECK(solver.resultsFolder() == "C:/temp/fem3d_run_1" && solver.pendingSurfaces().size() == 1);
   CHECK(solver.activities().back().m_tool == "grid" && solver.activities().back().m_origin == Origin::User);
   solver.stop();
   CHECK(solver.state() == State::Stopped);
@@ -276,15 +280,15 @@ static void testChat() {
 
 static void testForm() {
   ToolDefinition tool;
-  tool.m_inputSchema = Json::parse(R"({"properties":{"size":{"type":"array","minItems":3,"maxItems":3},"voxel_size":{"type":"number"},
+  tool.m_inputSchema = Json::parse(R"({"properties":{"size":{"type":"array","minItems":3,"maxItems":3},"element_size":{"type":"number"},
     "n":{"type":"integer","default":1},"quadratic":{"type":"boolean","default":true},"axis":{"type":"string","enum":["x","y"]}},
-    "required":["size","voxel_size"]})");
+    "required":["size","element_size"]})");
   const auto fields = formFields(tool);
-  CHECK(fields.size() == 5 && fields[0].m_count == 3 && fields[1].m_label == "Voxel size" && fields[2].m_defaultText == "1");
+  CHECK(fields.size() == 5 && fields[0].m_count == 3 && fields[1].m_label == "Element size" && fields[2].m_defaultText == "1");
   CHECK(fields[3].m_kind == FieldKind::Boolean && fields[3].m_defaultText == "true" && fields[4].m_choices.size() == 2);
-  auto result = readForm(fields, {{"size", "[0.1, 0.02 ,1e-2]"}, {"voxel_size", " 5e-3 "}, {"n", "2"}, {"quadratic", "false"}});
-  CHECK(result.ok() && result.m_arguments.dump() == R"({"size":[0.1,0.02,0.01],"voxel_size":0.005,"n":2,"quadratic":false})");
-  result = readForm(fields, {{"size", "1,2"}, {"voxel_size", "5mm"}, {"n", "1.5"}});
+  auto result = readForm(fields, {{"size", "[0.1, 0.02 ,1e-2]"}, {"element_size", " 5e-3 "}, {"n", "2"}, {"quadratic", "false"}});
+  CHECK(result.ok() && result.m_arguments.dump() == R"({"size":[0.1,0.02,0.01],"element_size":0.005,"n":2,"quadratic":false})");
+  result = readForm(fields, {{"size", "1,2"}, {"element_size", "5mm"}, {"n", "1.5"}});
   CHECK(result.m_errors.size() == 3);
   result = readForm(fields, {});
   CHECK(result.m_errors.size() == 2 && result.m_errors["size"] == "Required");
@@ -306,7 +310,7 @@ static void testMenusMatchTheSolver() {
         if (command.m_kind == CommandKind::Tool) used.insert(command.m_target);
   }
   CHECK(tools == used);
-  CHECK((labels == std::vector<std::string>{"Settings", "Geometry", "Meshing", "Thermal Analysis", "Structural Analysis", "Distortion Compensation"}));
+  CHECK((labels == std::vector<std::string>{"File", "Settings", "Geometry", "Meshing", "Thermal Analysis", "Structural Analysis", "Distortion Compensation"}));
 }
 
 // The unpacked zip must use its own solver and Python, wherever it is; a developer's build uses the source folder.

@@ -11,61 +11,90 @@ GridLayout {
     readonly property string error: commands.errors[modelData.name] ?? ""
 
     columns: 2
-    columnSpacing: 12
-    rowSpacing: 3
+    columnSpacing: 14
+    rowSpacing: 4
 
-    Text {
-        Layout.preferredWidth: 170
+    Row {
+        Layout.preferredWidth: 148
         Layout.alignment: Qt.AlignVCenter
-        text: root.modelData.label + (root.modelData.required ? " *" : "")
-        color: Theme.text
-        wrapMode: Text.WordWrap
+        spacing: 2
+
+        Text {
+            width: Math.min(implicitWidth, 138)
+            text: root.modelData.label
+            color: Theme.text
+            font.pixelSize: Theme.normal
+            font.weight: Font.Medium
+            wrapMode: Text.WordWrap
+        }
+        Text {
+            visible: root.modelData.required
+            text: "*"
+            color: Theme.accent
+            font.pixelSize: Theme.normal
+            font.weight: Font.Bold
+        }
     }
+
     Loader {
         Layout.fillWidth: true
-        sourceComponent: root.modelData.kind === "boolean" ? checkEditor
+        sourceComponent: root.modelData.kind === "boolean" ? toggleEditor
                        : root.modelData.kind === "choice" ? choiceEditor
                        : root.modelData.picksFile ? fileEditor : textEditor
     }
-    Item { Layout.preferredWidth: 170 }
+
+    Item { Layout.preferredWidth: 148 }
+
     Text {
         Layout.fillWidth: true
+        visible: text !== ""
         text: root.error !== "" ? root.error : root.modelData.description
         color: root.error !== "" ? Theme.bad : Theme.dim
-        font.pixelSize: Theme.small
+        font.pixelSize: Theme.micro
+        lineHeight: 1.3
         wrapMode: Text.WordWrap
     }
 
     Component {
         id: textEditor
-        TextField {
+        StyledTextField {
             text: root.commands.value(root.modelData.name)
+            hasError: root.error !== ""
             Accessible.name: root.modelData.label
             onTextEdited: root.commands.setValue(root.modelData.name, text)
             onAccepted: root.commands.run()
         }
     }
+
     Component {
-        id: checkEditor
-        CheckBox {
-            checked: root.commands.value(root.modelData.name) === "true"
-            Accessible.name: root.modelData.label
-            onToggled: root.commands.setValue(root.modelData.name, checked ? "true" : "false")
+        id: toggleEditor
+        Item {
+            implicitHeight: toggle.implicitHeight
+            SegmentedToggle {
+                id: toggle
+                value: root.commands.value(root.modelData.name) === "true"
+                accessiblePrefix: root.modelData.label
+                onToggledValue: newValue => root.commands.setValue(root.modelData.name, newValue ? "true" : "false")
+            }
         }
     }
+
     Component {
         id: choiceEditor
-        ComboBox {
+        StyledComboBox {
             model: [""].concat(root.modelData.choices)
+            hasError: root.error !== ""
             currentIndex: Math.max(0, root.modelData.choices.indexOf(root.commands.value(root.modelData.name)) + 1)
             Accessible.name: root.modelData.label
             onActivated: root.commands.setValue(root.modelData.name, currentText)
         }
     }
+
     Component {
         id: fileEditor
         PathField {
             path: root.commands.value(root.modelData.name)
+            hasError: root.error !== ""
             onPathEdited: newPath => root.commands.setValue(root.modelData.name, newPath)
         }
     }

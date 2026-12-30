@@ -10,7 +10,7 @@
 
 namespace workbench {
 
-enum class FieldKind { Text, Number, Integer, Boolean, Choice, NumberList };
+enum class FieldKind { Text, Number, Integer, Boolean, Choice, NumberList, IntegerList };
 
 struct FormField {
   std::string m_name;
@@ -32,7 +32,7 @@ struct FormResult {
 std::vector<FormField> formFields(const ToolDefinition& tool);
 FormResult readForm(const std::vector<FormField>& fields, const std::map<std::string, std::string>& text);
 
-std::string readableName(const std::string& identifier);        // "voxel_size" -> "Voxel size"
+std::string readableName(const std::string& identifier);        // "element_size" -> "Element size"
 
 struct ResultRow {
   std::string m_label;

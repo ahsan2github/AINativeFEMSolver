@@ -1,7 +1,7 @@
 {
   "name": "fem3d",
   "version": "0.4.0",
-  "description": "Tools for 3D heat-conduction simulation. Build the geometry (voxel grid, or a part that is meshed), assign a material, apply boundary conditions and heat sources, solve (steady or transient), then query results. Calls are executed in order on one model.",
+  "description": "Tools for 3D heat-conduction simulation on imported geometry. Import a CAD file (STEP, IGES or BREP) and mesh it with generate_mesh, or load a pre-built mesh file with load_mesh, assign a material, apply boundary conditions and heat sources, solve (steady or transient), then query results. Calls are executed in order on one model.",
   "units": {
     "length": "m",
     "temperature": "K",
@@ -18,17 +18,14 @@
     "All values are SI. Convert mm to m (3 mm = 0.003) and degrees Celsius to kelvin (20 C = 293.15 K) before calling.",
     "Points and vectors are arrays [x, y, z] in m.",
     "Positive heat flux and positive heat flow mean heat going INTO the part.",
-    "Geometry, two ways. (1) create_voxel_grid: one block of cubic voxels; use it when the user gives a voxel size or the part is a simple block. (2) create_part, add_* solids, subtract_* cuts, then generate_mesh: follows curved surfaces exactly; use it for holes, cylinders, spheres, several solids, CAD files, or when the user asks for a mesh or element size.",
-    "In a part, a later solid replaces earlier ones where they overlap. Touching solids conduct heat into each other. Change the shape at any time, then call generate_mesh again: materials, conditions and sources are kept.",
-    "Surface names: after create_voxel_grid or generate_mesh, the surfaces are 'exterior', 'xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax' (aliases 'left', 'right', 'front', 'back', 'bottom', 'top'), one surface per named cut, '<name>_side' for the curved wall of an added cylinder, one surface per solid if a part has several, and any surface made with define_surface. Call describe_model to list them.",
+    "Geometry comes from imported files only, two ways. (1) import_cad (STEP, IGES or BREP), then generate_mesh (call generate_mesh again with different sizes to refine the mesh; materials, conditions and sources are kept). (2) load_mesh for a pre-built Gmsh .msh mesh file.",
+    "Surface names: after generate_mesh or load_mesh, the surfaces are 'exterior', 'xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax' (aliases 'left', 'right', 'front', 'back', 'bottom', 'top'), CAD faces face_1, face_2, ... (when a CAD file has at most 30 faces), physical surfaces of a loaded mesh, one surface per solid if a part has several, and any surface made with define_surface. Call describe_model to list them.",
     "Surfaces without a boundary condition are insulated (no heat flow).",
     "A steady solve needs at least one fix_temperature or add_convection, otherwise the temperature is undetermined.",
     "Materials: if the user names a material without giving its properties, use assign_material; never invent property values. If the user gives property values, use set_material or set_material_table with those values. If the material is neither in the library nor given with values, say so."
   ],
   "workflow": [
-    "create_voxel_grid, or create_part + add_box / add_cylinder / add_sphere / import_cad",
-    "subtract_box / subtract_cylinder / subtract_sphere (optional)",
-    "generate_mesh (parts only)",
+    "import_cad + generate_mesh, or load_mesh",
     "assign_material (library material) or set_material / set_material_table (given property values)",
     "describe_model / define_surface (optional)",
     "fix_temperature / add_heat_flux / add_convection / add_volume_heat_source / add_moving_heat_source",
@@ -38,78 +35,27 @@
   ],
   "functions": [
     {
-      "name": "create_voxel_grid",
+      "name": "import_cad",
       "group": "geometry",
-      "description": "Start a new model: a solid rectangular block of size [Lx, Ly, Lz] filled with cubic voxels. Replaces any previous model. The number of voxels per direction is size / voxel_size, rounded.",
+      "description": "Start a new model from a CAD file (STEP, IGES or BREP). Replaces any previous model. The file's length unit is converted to m. Call generate_mesh next. Its faces become surfaces face_1, face_2, ... if there are at most 30.",
       "parameters": {
         "type": "object",
         "properties": {
-          "size": {
-            "type": "array",
-            "items": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Block dimensions [Lx, Ly, Lz] in m."
-          },
-          "voxel_size": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Edge length of one cubic voxel in m. Smaller is more accurate but slower."
-          },
-          "origin": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "default": [
-              0,
-              0,
-              0
-            ],
-            "description": "Position of the minimum corner in m."
+          "path": {
+            "type": "string",
+            "description": "File path."
           }
         },
         "required": [
-          "size",
-          "voxel_size"
+          "path"
         ]
       },
       "returns": {
         "type": "object",
         "properties": {
-          "voxels": {
-            "type": "array",
-            "items": {
-              "type": "integer"
-            },
-            "description": "[nx, ny, nz]"
+          "file": {
+            "type": "string"
           },
-          "actual_size": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "description": "Block size after rounding to whole voxels, m."
-          }
-        }
-      }
-    },
-    {
-      "name": "create_part",
-      "group": "geometry",
-      "description": "Start a new model as an empty part. Then add solids, subtract cuts and call generate_mesh. Replaces any previous model.",
-      "parameters": {
-        "type": "object",
-        "properties": {}
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
           "message": {
             "type": "string"
           }
@@ -117,407 +63,9 @@
       }
     },
     {
-      "name": "add_box",
-      "group": "geometry",
-      "description": "Add a box-shaped solid to the part.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the solid, e.g. 'plate'. Use it as 'solid' when assigning materials."
-          },
-          "min": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Minimum corner [x, y, z] in m."
-          },
-          "max": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Maximum corner [x, y, z] in m."
-          }
-        },
-        "required": [
-          "name",
-          "min",
-          "max"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "add_cylinder",
-      "group": "geometry",
-      "description": "Add a solid cylinder to the part. After meshing, its curved wall is the surface '<name>_side'.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the solid, e.g. 'plate'. Use it as 'solid' when assigning materials."
-          },
-          "center": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Center of the base (the end with the lowest coordinate along the axis) [x, y, z] in m."
-          },
-          "axis": {
-            "type": "string",
-            "enum": [
-              "x",
-              "y",
-              "z"
-            ],
-            "description": "Direction of the cylinder axis."
-          },
-          "radius": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Radius in m."
-          },
-          "length": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Length along the axis, m."
-          }
-        },
-        "required": [
-          "name",
-          "center",
-          "axis",
-          "radius",
-          "length"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "add_sphere",
-      "group": "geometry",
-      "description": "Add a solid sphere to the part.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the solid, e.g. 'plate'. Use it as 'solid' when assigning materials."
-          },
-          "center": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Center [x, y, z] in m."
-          },
-          "radius": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Radius in m."
-          }
-        },
-        "required": [
-          "name",
-          "center",
-          "radius"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "import_cad",
-      "group": "geometry",
-      "description": "Add the solids of a CAD file (STEP, IGES or BREP) to the part. The file's length unit is converted to m. Its faces become surfaces face_1, face_2, ... if there are at most 30.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the solid, e.g. 'plate'. Use it as 'solid' when assigning materials."
-          },
-          "path": {
-            "type": "string",
-            "description": "File path."
-          }
-        },
-        "required": [
-          "name",
-          "path"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "subtract_box",
-      "group": "geometry",
-      "description": "Cut an axis-aligned box out of the part or voxel grid (a pocket, slot, notch or step). The new faces become a surface with the given name.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the cut and of the surface it creates, e.g. 'slot'."
-          },
-          "min": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Minimum corner [x, y, z] in m."
-          },
-          "max": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Maximum corner [x, y, z] in m."
-          }
-        },
-        "required": [
-          "name",
-          "min",
-          "max"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "removed_voxels": {
-            "type": "integer"
-          },
-          "remaining_voxels": {
-            "type": "integer"
-          },
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "subtract_cylinder",
-      "group": "geometry",
-      "description": "Cut a cylinder running through the whole part or voxel grid along one axis (a through hole). The hole wall becomes a surface with the given name.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the hole and its surface, e.g. 'bolt_hole'."
-          },
-          "center": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Any point on the cylinder axis [x, y, z] in m. The coordinate along the axis is ignored."
-          },
-          "axis": {
-            "type": "string",
-            "enum": [
-              "x",
-              "y",
-              "z"
-            ],
-            "description": "Direction of the cylinder axis."
-          },
-          "radius": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Radius in m."
-          }
-        },
-        "required": [
-          "name",
-          "center",
-          "axis",
-          "radius"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "removed_voxels": {
-            "type": "integer"
-          },
-          "remaining_voxels": {
-            "type": "integer"
-          },
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
-      "name": "subtract_sphere",
-      "group": "geometry",
-      "description": "Cut a sphere out of the part or voxel grid (an internal void or a spherical dimple). The new faces become a surface with the given name.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[a-z][a-z0-9_]*$",
-            "description": "Name of the cut and its surface, e.g. 'void'."
-          },
-          "center": {
-            "type": "array",
-            "items": {
-              "type": "number"
-            },
-            "minItems": 3,
-            "maxItems": 3,
-            "description": "Center [x, y, z] in m."
-          },
-          "radius": {
-            "type": "number",
-            "exclusiveMinimum": 0,
-            "description": "Radius in m."
-          }
-        },
-        "required": [
-          "name",
-          "center",
-          "radius"
-        ]
-      },
-      "returns": {
-        "type": "object",
-        "properties": {
-          "removed_voxels": {
-            "type": "integer"
-          },
-          "remaining_voxels": {
-            "type": "integer"
-          },
-          "solids": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "cuts": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          }
-        }
-      }
-    },
-    {
       "name": "generate_mesh",
       "group": "geometry",
-      "description": "Mesh the part with tetrahedra. Call it after the solids and cuts are defined, and again after changing them. Use about 2 to 4 elements across the thinnest wall. The result lists the surfaces for boundary conditions.",
+      "description": "Mesh the imported CAD part with tetrahedra. Call it after import_cad, and again with different sizes to refine the mesh (materials, conditions and sources are kept). Use about 2 to 4 elements across the thinnest wall. The result lists the surfaces for boundary conditions.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -903,9 +451,6 @@
           "mesh": {
             "type": "string"
           },
-          "voxel_size": {
-            "type": "number"
-          },
           "elements": {
             "type": "integer"
           },
@@ -974,7 +519,7 @@
     {
       "name": "define_surface",
       "group": "inspection",
-      "description": "Create a named surface from part of an existing surface, for boundary conditions on a patch. by='box': faces whose centers lie in [min, max]. by='plane': faces lying on the plane axis = coordinate. by='normal': faces whose outward normal is within angle_tolerance of direction. by='near_point': faces whose centers are within radius of point.",
+      "description": "Create a named surface for boundary conditions. by='cad_faces': selected CAD faces (1-based BREP face ids, works before or after meshing). by='box': faces whose centers lie in [min, max]. by='plane': faces lying on the plane axis = coordinate. by='normal': faces whose outward normal is within angle_tolerance of direction. by='near_point': faces whose centers are within radius of point.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -986,6 +531,7 @@
           "by": {
             "type": "string",
             "enum": [
+              "cad_faces",
               "box",
               "plane",
               "normal",
@@ -996,6 +542,15 @@
             "type": "string",
             "default": "exterior",
             "description": "Surface to select from."
+          },
+          "cad_faces": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "minItems": 1,
+            "description": "by='cad_faces': 1-based CAD face ids picked from the imported geometry."
           },
           "min": {
             "type": "array",
@@ -1327,12 +882,12 @@
           "beam_radius": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "1/e^2 radius, m. Should span at least 2 voxels or elements."
+            "description": "1/e^2 radius, m. Should span at least 2 elements."
           },
           "depth": {
             "type": "number",
             "exclusiveMinimum": 0,
-            "description": "Heated depth below the surface, m. At least one voxel or element."
+            "description": "Heated depth below the surface, m. At least one element."
           },
           "depth_direction": {
             "type": "string",
@@ -1497,6 +1052,16 @@
           },
           "wall_time": {
             "type": "number"
+          },
+          "results_folder": {
+            "type": "string",
+            "description": "Temporary folder where the analysis results (.pvd/.vtu) were saved."
+          },
+          "result_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
@@ -1553,6 +1118,16 @@
           },
           "wall_time": {
             "type": "number"
+          },
+          "results_folder": {
+            "type": "string",
+            "description": "Temporary folder where the analysis results (.pvd/.vtu) were saved."
+          },
+          "result_files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       }
@@ -1710,6 +1285,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "results_folder": {
+            "type": "string"
           }
         }
       }

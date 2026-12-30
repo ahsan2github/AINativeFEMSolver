@@ -105,16 +105,6 @@ TEST(MeshImport, BuildsSolidsAndSurfaces) {
   }
 }
 
-TEST(MeshImport, NamesSurfacesOfShapes) {
-  MeshData data = cubeData(4, Cells::Tet);
-  data.m_shapes.push_back({"corner", "box", {0.5, 0.5, 0.5}, {2, 2, 1}, 2, 0, 0});  // its top lies on z = 1
-  data.m_shapes.push_back({"nowhere", "sphere", {5, 5, 5}, {}, 2, 1, 0});
-  const ImportedMesh im = importMesh(data);
-  EXPECT_NEAR(im.m_mesh.faceSetInfo("corner").m_area, 0.25, 1e-12);
-  ASSERT_EQ(im.m_warnings.size(), 1u);
-  EXPECT_NE(im.m_warnings[0].find("nowhere"), std::string::npos);
-}
-
 TEST(MeshImport, RejectsUnusableData) {
   MeshData data = cubeData(1, Cells::Tet);
   std::swap(data.m_cells[0].m_nodes[0], data.m_cells[0].m_nodes[1]);
@@ -170,7 +160,6 @@ TEST(SessionMesh, SolidsInSeriesMatchTheHandSolution) {
     EXPECT_LT(session.query_energy_balance().m_relativeImbalance, 1e-10);
     expectError([&] { session.assign_material("m1"); }, "library");
     expectError([&] { session.set_material("m1", 1, {}, {}, 0, 0, 293.15, {}, {}, "c"); }, "Available: a, b");
-    expectError([&] { session.subtract_sphere("hole", {0, 0, 0}, 1); }, "cannot be cut");
   }
 }
 
@@ -198,7 +187,4 @@ TEST(SessionMesh, RemeshingKeepsConditionsAndDropsResults) {
   session.set_mesh(cubeData(2, Cells::Hex));   // a new model: nothing is kept
   EXPECT_EQ(session.describe_model().m_boundaryConditions[0].substr(0, 4), "none");
   expectError([&] { session.solve_steady(); }, "no material defined");
-  session.create_voxel_grid({1, 1, 1}, 0.5);
-  EXPECT_TRUE(session.solid_names().empty());
-  EXPECT_EQ(session.set_material("m1", 1).m_elementsAssigned, 8);
 }

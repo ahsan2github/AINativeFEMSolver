@@ -2,6 +2,7 @@
 #include <gtest/gtest.h>
 
 #include "session.h"
+#include "test_helpers.h"
 
 using namespace fem3d;
 
@@ -58,7 +59,7 @@ TEST(MaterialLibrary, AssignedMaterialIsUsedInTheSolve) {
   // Two library materials in series: q = dT / (L1/k1 + L2/k2).
   Session session;
   session.setMaterialLibrary(lib(R"({"name": "steel", "conductivity": 10}, {"name": "plastic", "conductivity": 1})"));
-  session.create_voxel_grid({0.2, 0.01, 0.01}, 0.01);
+  session.set_mesh(test::boxMeshData(20, 1, 1, 0.01, 0.01, 0.01));
   EXPECT_EQ(session.assign_material("steel").m_elementsAssigned, 20);
   EXPECT_EQ(session.assign_material("plastic", Point{0.1, -1, -1}, Point{1, 1, 1}).m_elementsAssigned, 10);
   session.fix_temperature("left", 500);
@@ -83,7 +84,7 @@ TEST(MaterialLibrary, NegativeCoefficientWarnsWhenAssigned) {
   Session session;
   session.setMaterialLibrary(lib(R"({"name": "a", "conductivity":
       {"value": 10, "temperature_coefficient": -0.001, "reference_temperature": 300}})"));
-  session.create_voxel_grid({0.02, 0.02, 0.02}, 0.01);
+  session.set_mesh(test::boxMeshData(2, 2, 2, 0.01, 0.01, 0.01));
   ASSERT_EQ(session.assign_material("a").m_warnings.size(), 1u);
   EXPECT_NE(session.assign_material("a").m_warnings[0].find("1300 K"), std::string::npos);
 }

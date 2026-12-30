@@ -39,7 +39,7 @@ Earlier the same day: the JSON API, `Session`, the Python tool layer and the Win
 | JSON dispatcher `ToolRunner` | Done | `python/fem3d_tools.py` |
 | Example: demo plate as 15 tool calls | Done, runs clean | `examples/plate_laser.json` |
 | C++ tests | 57/57 pass (34 core + 12 Session + 4 material library + 7 mesh import) | `tests/*.cpp` (gtest) |
-| Python tests | 54/54 pass (50 here + 4 in `../Meshing/tests`), 2026-12-28 | `tests/python/`, `../Meshing/tests/` (pytest) |
+| Python tests | 55/55 pass (51 here + 4 in `../Meshing/tests`), 2026-12-28 | `tests/python/`, `../Meshing/tests/` (pytest) |
 | Linux build (g++ 11) | Passes | — |
 | Windows build (MSVC 19.44, VS 2022 Community) | Passes, 0 warnings | `build_msvc.bat` |
 | Booklet section on Session/API | Done | booklet link above |
@@ -76,7 +76,7 @@ materials/materials.json                ** material data; add materials here (se
 python/part_tools.py                    ** tools that build and mesh a part; the only link to ../Meshing
 include/mesh_data.h, src/mesh_data.cpp, src/msh_reader.cpp   ** MeshData -> Mesh, .msh reader
 examples/heat_sink_gmsh.json            ** three solids, a hole, chip power, as tool calls
-tests/test_mesh_data.cpp, tests/python/test_meshing.py   ** 7 gtest and 9 pytest cases
+tests/test_mesh_data.cpp, tests/python/test_meshing.py   ** 7 gtest and 10 pytest cases; a STEP file for them in tests/python/data
 include/tet.h, prism6.h, pyramid5.h, face_shapes.h (+ src/*.cpp)   ** element types besides Hex8
 tests/test_mixed_elements.cpp, test_meshes.h   ** 10 gtest cases; cube meshes of every type and mixed
 include/material_library.h, src/material_library.cpp   ** reads and checks materials.json

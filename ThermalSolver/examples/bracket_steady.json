@@ -1,0 +1,14 @@
+[
+  {"name": "import_cad", "arguments": {"path": "tests/python/data/welded-bracket.step"}},
+  {"name": "generate_mesh", "arguments": {"element_size": 0.006}},
+  {"name": "describe_model", "arguments": {}},
+  {"name": "assign_material", "arguments": {"name": "aluminum"}},
+  {"name": "fix_temperature", "arguments": {"surface": "bottom", "temperature": 293.15}},
+  {"name": "add_heat_flux", "arguments": {"surface": "top", "power": 10}},
+  {"name": "add_convection", "arguments": {"surface": "exterior", "h": 15, "ambient_temperature": 293.15}},
+  {"name": "solve_steady", "arguments": {}},
+  {"name": "query_temperature", "arguments": {"stat": "max"}},
+  {"name": "query_heat_flow", "arguments": {"surface": "bottom"}},
+  {"name": "query_energy_balance", "arguments": {}},
+  {"name": "export_vtk", "arguments": {"path": "output/bracket"}}
+]

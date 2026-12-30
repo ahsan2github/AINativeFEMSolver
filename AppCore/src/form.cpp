@@ -30,14 +30,15 @@ std::optional<T> parse(const std::string& text) {
   return value;
 }
 
-std::optional<std::vector<double>> parseList(std::string text) {
+template <class T>
+std::optional<std::vector<T>> parseList(std::string text) {
   for (char& letter : text)
     if (letter == ',' || letter == ';' || letter == '[' || letter == ']') letter = ' ';
-  std::vector<double> values;
+  std::vector<T> values;
   std::size_t pos = 0;
   while ((pos = text.find_first_not_of(" \t\r\n", pos)) != std::string::npos) {
     const std::size_t end = std::min(text.find_first_of(" \t\r\n", pos), text.size());
-    const auto value = parse<double>(text.substr(pos, end - pos));
+    const auto value = parse<T>(text.substr(pos, end - pos));
     if (!value) return std::nullopt;
     values.push_back(*value);
     pos = end;
@@ -93,7 +94,9 @@ std::vector<FormField> formFields(const ToolDefinition& tool) {
     else if (type == "integer") field.m_kind = FieldKind::Integer;
     else if (type == "boolean") field.m_kind = FieldKind::Boolean;
     else if (type == "array") {
-      field.m_kind = FieldKind::NumberList;
+      const bool integers = property.contains("items") && property["items"].is_object()
+                            && property["items"].value("type", std::string()) == "integer";
+      field.m_kind = integers ? FieldKind::IntegerList : FieldKind::NumberList;
       if (property.contains("minItems") && property.contains("maxItems") && property["minItems"] == property["maxItems"]) field.m_count = property["minItems"].get<int>();
     }
     if (property.contains("enum")) {
@@ -135,10 +138,18 @@ FormResult readForm(const std::vector<FormField>& fields, const std::map<std::st
         else result.m_errors[field.m_name] = "Enter a whole number";
         break;
       case FieldKind::NumberList: {
-        const auto numbers = parseList(input);
+        const auto numbers = parseList<double>(input);
         if (!numbers || numbers->empty()) result.m_errors[field.m_name] = "Enter numbers separated by commas";
         else if (field.m_count && static_cast<int>(numbers->size()) != field.m_count)
           result.m_errors[field.m_name] = "Enter " + std::to_string(field.m_count) + " numbers separated by commas";
+        else result.m_arguments[field.m_name] = *numbers;
+        break;
+      }
+      case FieldKind::IntegerList: {
+        const auto numbers = parseList<long long>(input);
+        if (!numbers || numbers->empty()) result.m_errors[field.m_name] = "Enter whole numbers separated by commas";
+        else if (field.m_count && static_cast<int>(numbers->size()) != field.m_count)
+          result.m_errors[field.m_name] = "Enter " + std::to_string(field.m_count) + " whole numbers separated by commas";
         else result.m_arguments[field.m_name] = *numbers;
         break;
       }

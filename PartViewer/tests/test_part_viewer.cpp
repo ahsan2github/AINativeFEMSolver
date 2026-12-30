@@ -121,9 +121,30 @@ int main() try {
     CHECK(draw(viewer, "empty").m_covered == 0);
 
     CHECK(viewer.show(brep).empty());
+    CHECK(viewer.faceCount() == 7);                                                     // 6 box faces + 1 cylindrical hole
     const Picture first = draw(viewer, "part");
     CHECK(first.m_covered > kWidth * kHeight / 10 && first.m_covered < kWidth * kHeight * 9 / 10);
     CHECK(std::abs(first.m_centerX - kWidth / 2) < 60);
+
+    // Pick a face near the centre of the plate; clicking it again toggles it off.
+    const auto picked = viewer.pickFace(kWidth / 2, kHeight / 2);
+    CHECK(picked.size() == 1 && picked[0] >= 1 && picked[0] <= viewer.faceCount());
+    const Picture highlighted = draw(viewer, "selected_face");
+    CHECK(!(highlighted == first));
+    CHECK(viewer.pickFace(kWidth / 2, kHeight / 2).empty());
+    CHECK(viewer.selectedFaces().empty());
+
+    // Overlay a mesh wireframe on top of the CAD geometry (and toggle visibility).
+    const std::string plateMesh = (dir / "plate_mesh.obj").generic_u8string();
+    std::ofstream(plateMesh) << "v 0 0 3\nv 10 0 3\nv 20 0 3\nv 0 10 3\nv 10 10 3\nv 20 10 3\n"
+                                "f 1 2 5 4\nf 2 3 6 5\n";
+    CHECK(viewer.showMesh(plateMesh).empty());
+    const Picture withMesh = draw(viewer, "with_mesh");
+    CHECK(!(withMesh == first));
+    viewer.setMeshVisible(false);
+    CHECK(draw(viewer, "mesh_hidden") == first);
+    viewer.setMeshVisible(true);
+    CHECK(viewer.showMesh("").empty());
 
     viewer.startRotation(400, 250);
     viewer.rotate(520, 200);
@@ -139,6 +160,7 @@ int main() try {
     CHECK(std::abs(draw(viewer, "corner").m_covered - first.m_covered) < first.m_covered / 50);
 
     CHECK(viewer.show(obj).empty());
+    CHECK(viewer.faceCount() == 0);
     CHECK(draw(viewer, "mesh").m_covered > kWidth * kHeight / 10);                                 // fitted to the new size
 
     CHECK(!viewer.show((dir / "bad.obj").generic_u8string()).empty());

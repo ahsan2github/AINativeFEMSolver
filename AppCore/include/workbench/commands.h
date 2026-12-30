@@ -8,6 +8,7 @@ namespace workbench {
 enum class CommandKind {
   Tool,        // runs the solver tool 'target'
   Page,        // shows the settings page 'target'
+  Action,      // triggers an application action 'target' (e.g. open the results folder)
   Planned,     // no solver behind it yet
 };
 

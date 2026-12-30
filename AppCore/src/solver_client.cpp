@@ -42,8 +42,10 @@ void SolverClient::start(const ProcessSpec& server) {
   if (m_chatRunning) finishChat("The solver was restarted.");
   busyChanged();
   m_model = nullptr;
+  m_pendingSurfaces = Json::array();
+  m_resultsFolder.clear();
   m_modelMessage.clear();
-  setGeometry({}, {});
+  setGeometry({}, {}, {});
   launch("Starting the solver...");
   notify(m_callbacks.m_onModelChanged);
 }
@@ -120,7 +122,7 @@ void SolverClient::receive(const std::string& line) {
     if (!errors.empty()) note = "The model could not be rebuilt completely: " + errors[0].get<std::string>();
     setState(State::Ready, note);
   } else if (type == "geometry") {
-    setGeometry(text(message, "path"), text(message, "message"));
+    setGeometry(text(message, "path"), text(message, "mesh_path"), text(message, "message"));
   } else if (type == "progress") {
     if (busy()) setProgress(text(message, "text"), message["fraction"].is_number() ? message["fraction"].get<double>() : -1);
   } else if (type == "reply") {
@@ -137,6 +139,8 @@ void SolverClient::receive(const std::string& line) {
 
 void SolverClient::receiveModel(const Json& message) {
   m_model = message.value("model", Json(nullptr));
+  m_pendingSurfaces = message.value("pending_surfaces", Json::array());
+  m_resultsFolder = text(message, "results_folder");
   m_modelMessage = text(message, "message");
   m_tools.clear();
   for (const Json& tool : message.value("tools", Json::array()))
@@ -247,9 +251,10 @@ void SolverClient::setState(State state, std::string message) {
   notify(m_callbacks.m_onStateChanged);
 }
 
-void SolverClient::setGeometry(std::string file, std::string message) {
-  if (file == m_geometryFile && message == m_geometryMessage) return;
+void SolverClient::setGeometry(std::string file, std::string meshFile, std::string message) {
+  if (file == m_geometryFile && meshFile == m_meshFile && message == m_geometryMessage) return;
   m_geometryFile = std::move(file);
+  m_meshFile = std::move(meshFile);
   m_geometryMessage = std::move(message);
   notify(m_callbacks.m_onGeometryChanged);
 }

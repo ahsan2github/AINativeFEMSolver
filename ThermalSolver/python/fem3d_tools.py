@@ -18,11 +18,13 @@ Command line:  python fem3d_tools.py calls.json     (a JSON list of {"name": ...
 from __future__ import annotations
 
 import copy
+import datetime as dt
 import json
 import logging
 import math
 import os
 import sys
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -48,7 +50,7 @@ _SURFACE_ARGS = {
 }
 
 READ_ONLY = {"list_materials", "describe_model", "query_temperature", "query_heat_flow", "query_energy_balance"}
-_STARTS_A_MODEL = {"create_voxel_grid", "create_part", "load_mesh"}
+_STARTS_A_MODEL = {"import_cad", "load_mesh"}
 _NOT_REPLAYED = READ_ONLY | {"solve_steady", "solve_transient", "export_vtk"}      # they do not build the model
 CANCELLED = "cancelled by the user"
 _log = logging.getLogger("fem3d")      # writes nothing unless debug_log.py turned it on
@@ -127,7 +129,7 @@ def _describe_validation_error(err: jsonschema.ValidationError) -> str:
 
 class ToolRunner:
     def __init__(self, schema_path: str | Path = SCHEMA_PATH, materials_path: str | Path = MATERIALS_PATH,
-                 mesher="gmsh"):
+                 mesher="gmsh", create_analysis_dir: bool = False):
         """mesher: a name registered in Meshing/python/meshing, or a Mesher object."""
         self.pyfem3d = _import_pyfem3d()
         with open(schema_path, encoding="utf-8") as file:
@@ -139,6 +141,9 @@ class ToolRunner:
         self.session = self.pyfem3d.Session()
         self.session.load_material_library(str(materials_path))   # ValueError says which entry is wrong
         self.part = PartTools(self.session, self.pyfem3d, mesher)
+        self._create_analysis_dir = create_analysis_dir
+        self.analysis_dir: Path | None = self._new_analysis_dir() if create_analysis_dir else None
+        self._analysis_used = False
         self.log: list[dict] = []          # every call and its reply, for transcripts and training data
         self.on_progress: Callable[[str, float | None], None] | None = None    # (text, fraction done or None)
         self.on_change: Callable[[str], None] | None = None     # after a tool that may have changed the model
@@ -159,7 +164,7 @@ class ToolRunner:
 
     # ---------------------------------------------------------------- model-facing tool list
     def surface_names(self) -> list[str]:
-        """Names (and aliases) of the current surfaces; empty while there is no voxel grid or mesh."""
+        """Names (and aliases) of the current surfaces; empty while there is no mesh."""
         try:
             with self._exclusive():
                 description = self.session.describe_model()
@@ -176,12 +181,16 @@ class ToolRunner:
         return [name for material in self.session.list_materials().materials for name in (material.name, *material.aliases)]
 
     def describe(self, stop: threading.Event | None = None) -> dict:
-        """{"model": the describe_model result} or, without a model, {"model": None, "message": what to do next}."""
+        """{"model": the describe_model result, ...} or, without a model, {"model": None, "message": what to do next, ...}."""
         with self._exclusive(stop):
+            extra = {
+                "pending_surfaces": self.part.pending_surfaces(),
+                "results_folder": str(self.analysis_dir) if self.analysis_dir else "",
+            }
             try:
-                return {"model": to_plain(self.session.describe_model())}
+                return {"model": to_plain(self.session.describe_model()), **extra}
             except (ValueError, RuntimeError) as error:
-                return {"model": None, "message": str(error)}
+                return {"model": None, "message": str(error), **extra}
 
     def tools(self, with_surface_enums: bool = True, stop: threading.Event | None = None) -> list[dict]:
         """OpenAI-style tool definitions. With a model present, surface arguments become enums of the
@@ -222,7 +231,7 @@ class ToolRunner:
     # ---------------------------------------------------------------- execution
     def handler(self, name: str):
         """The object whose method 'name' runs this tool."""
-        if hasattr(PartTools, name) and (name not in PartTools.SHARED or self.part.part is not None):
+        if hasattr(PartTools, name):
             return self.part
         return self.session
 
@@ -271,13 +280,25 @@ class ToolRunner:
                             and (index >= first or call["name"] == "set_solver_options")])
         return [f"{reply['function']}: {reply['error']}" for reply in replies if not reply["ok"]]
 
+    def current_part(self):
+        """A copy of the imported CAD Part, or None if there is no CAD part."""
+        with self._exclusive():
+            return copy.deepcopy(self.part.part)
+
     def write_geometry(self, stem: Path) -> Path | None:
-        """The current shape as a file for display, in mm: .brep for a part, .obj for a voxel grid or loaded mesh. None: nothing to show."""
+        """The current shape as a file for display, in mm: .brep for an imported CAD part, .obj for a loaded mesh. None: nothing to show."""
         with self._exclusive():
             if self.part.part is None:
                 return self.part.write_surface(stem)
             part = copy.deepcopy(self.part.part)
         return self.part.write_shape(part, stem)          # takes a second, so other calls may run meanwhile
+
+    def write_mesh_surface(self, stem: Path) -> Path | None:
+        """The outer surface of a meshed CAD part as OBJ in mm, for overlaying on the CAD geometry. None if not a meshed CAD part."""
+        with self._exclusive():
+            if self.part.part is None:
+                return None
+            return self.part.write_surface(stem)
 
     def _report(self, text: str, fraction: float | None = None) -> None:
         if self.on_progress and time.monotonic() - self._reported >= _REPORT_INTERVAL:
@@ -290,6 +311,11 @@ class ToolRunner:
                          min(1.0, progress.time / progress.end_time))
         else:
             self._report(f"Iteration {progress.iteration + 1}, residual {progress.residual:.2e}")
+
+    @staticmethod
+    def _new_analysis_dir() -> Path:
+        stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
+        return Path(tempfile.mkdtemp(prefix=f"fem3d_analysis_{stamp}_")).resolve()
 
     def _call(self, name: str, arguments: dict | str | None) -> dict:
         def error(msg: str) -> dict:
@@ -316,17 +342,37 @@ class ToolRunner:
         self._reported = 0.0                               # the first report of a call is never skipped
         if name == "generate_mesh":
             self._report("Meshing")
+        call_args = dict(arguments)
+        if name == "export_vtk" and not Path(call_args["path"]).is_absolute():
+            if self.analysis_dir is None:
+                self.analysis_dir = self._new_analysis_dir()
+            call_args["path"] = str(self.analysis_dir / call_args["path"])
         try:
             if self.on_progress:
                 self.session.set_progress(self._report_solve)
-            result = getattr(self.handler(name), name)(**arguments)
-            if name == "create_voxel_grid":
-                self.part.close()
+            result = getattr(self.handler(name), name)(**call_args)
         except (ValueError, RuntimeError, TypeError) as exception:
             return error(str(exception))
         finally:
             self.session.set_progress(None)                # the session must not keep this object alive
-        return {"ok": True, "function": name, "result": to_plain(result)}
+        if name in _STARTS_A_MODEL and self._analysis_used:
+            self.analysis_dir = self._new_analysis_dir() if self._create_analysis_dir else None
+            self._analysis_used = False
+        plain = to_plain(result)
+        if name in ("solve_steady", "solve_transient"):
+            if self.analysis_dir is None or self._analysis_used:
+                self.analysis_dir = self._new_analysis_dir()
+            run_dir = self.analysis_dir
+            self._analysis_used = True
+            exported = self.session.export_vtk(str(run_dir / "results"))
+            plain["results_folder"] = str(run_dir)
+            plain["result_files"] = [Path(file_path).name for file_path in exported.files]
+        elif name == "export_vtk" and plain.get("files"):
+            export_dir = Path(plain["files"][0]).resolve().parent
+            if self.analysis_dir is not None and export_dir == self.analysis_dir.resolve():
+                self._analysis_used = True
+            plain["results_folder"] = str(export_dir)
+        return {"ok": True, "function": name, "result": plain}
 
     def run(self, calls: list[dict], stop_on_error: bool = False) -> list[dict]:
         """Execute a list of {"name": ..., "arguments": ...} in order."""

@@ -7,9 +7,9 @@
 //  * Only plain arguments (numbers, strings, 3-arrays, optionals); SI units throughout.
 //  * Each method returns a small result struct and throws std::invalid_argument with a message
 //    that says what is wrong and what is allowed (std::runtime_error for solver failures).
-//  * The session stores SPECIFICATIONS (cuts, materials, surfaces, conditions, sources), not
+//  * The session stores SPECIFICATIONS (materials, surfaces, conditions, sources), not
 //    solver objects. The Problem is rebuilt from them before each solve, so calls may come in any
-//    order and geometry can change after conditions were added.
+//    order and the mesh can be refined after conditions were added.
 //  * Any call that changes the model discards previous results.
 #include <array>
 #include <atomic>
@@ -24,21 +24,10 @@
 #include "material_library.h"
 #include "mesh_data.h"
 #include "problem.h"
-#include "voxel_grid.h"
 
 namespace fem3d {
 
 // ---- result structs (bindings.cpp gives each field its JSON key) ----
-struct GridResult {
-  std::array<int, 3> m_voxels{};
-  Point m_actualSize{};
-  std::vector<std::string> m_warnings;
-};
-struct CutResult {
-  Index m_removedVoxels = 0;
-  Index m_remainingVoxels = 0;
-  std::vector<std::string> m_warnings;
-};
 struct SolidInfo {
   std::string m_name;
   Index m_elements = 0;
@@ -81,11 +70,10 @@ struct SurfaceResult {
 };
 struct ModelDescription {
   Point m_boundingBoxMin{}, m_boundingBoxMax{};
-  std::string m_mesh;                            // "voxel grid" or the mesher, with the element types
-  std::optional<Real> m_voxelSize;               // voxel grids only
+  std::string m_mesh;                            // the mesher or mesh file, with the element types
   Index m_elements = 0;
   Index m_nodes = 0;
-  std::vector<SolidInfo> m_solids;               // meshed parts only
+  std::vector<SolidInfo> m_solids;
   std::vector<std::string> m_materials;          // "steel: 2384 elements, k = ..., ..."
   std::vector<SurfaceResult> m_surfaces;
   std::vector<std::string> m_boundaryConditions;
@@ -157,21 +145,15 @@ class Session {
  public:
   Session();
 
-  // ---- geometry ----
-  GridResult create_voxel_grid(const Point& size, Real voxel_size, const Point& origin = {0, 0, 0});
-  CutResult subtract_box(const std::string& name, const Point& min, const Point& max);
-  CutResult subtract_cylinder(const std::string& name, const Point& center, const std::string& axis, Real radius);
-  CutResult subtract_sphere(const std::string& name, const Point& center, Real radius);
-
   // ---- geometry from a mesher or mesh file ----
-  // Uses this mesh instead of a voxel grid. With keep_conditions, materials, surfaces, conditions and
+  // Sets the model's mesh. With keep_conditions, materials, surfaces, conditions and
   // sources carry over to the new mesh (remeshing the same part); otherwise a new model starts.
   MeshResult set_mesh(const MeshData& data, bool keep_conditions = false);
   // Forgets the model. 'next_step' is the error message until there is geometry again.
   void clear_model(const std::string& next_step);
-  // Forgets only the mesh (the part changed); materials, conditions and sources stay.
+  // Forgets only the mesh; materials, conditions and sources stay.
   void discard_mesh(const std::string& next_step);
-  std::vector<std::string> solid_names() const;   // empty for voxel grids
+  std::vector<std::string> solid_names() const;
 
   // ---- material ----
   // Materials of the loaded library (JSON file, see material_library.h).
@@ -197,7 +179,7 @@ class Session {
                                std::optional<Point> max = {}, std::optional<std::string> axis = {},
                                std::optional<Real> coordinate = {}, std::optional<Point> direction = {},
                                Real angle_tolerance = 1, std::optional<Point> point = {},
-                               std::optional<Real> radius = {});
+                               std::optional<Real> radius = {}, std::optional<std::vector<int>> cad_faces = {});
 
   // ---- boundary conditions ----
   BoundaryResult fix_temperature(const std::string& surface, Real temperature);
@@ -251,6 +233,7 @@ class Session {
     Point m_min{}, m_max{}, m_direction{}, m_point{};
     int m_axis = 0;
     Real m_coordinate = 0, m_angle = 1, m_radius = 0;
+    std::vector<int> m_cadFaces;
   };
   enum class BcKind { Fixed, Flux, Convection };
   struct BcSpec {
@@ -281,7 +264,7 @@ class Session {
     VecX m_T, m_Told, m_reaction;
   };
 
-  struct MaterialAssignment {     // for a mesh; a voxel grid stores material ids itself
+  struct MaterialAssignment {
     int m_material;
     Vec3 m_lo, m_hi;
     std::string m_solid;
@@ -297,7 +280,6 @@ class Session {
   std::string canonicalSurface(const std::string& name);
   std::vector<Face> selectFaces(const SurfaceSpec& spec) const;
   SurfaceResult summarize(const std::string& name) const;
-  CutResult applyCut(const std::string& fn, const std::string& name, const std::function<bool(const Vec3&)>& inside);
   MaterialResult addMaterial(const std::string& fn, const std::string& name, MaterialRecord record,
                              const std::optional<Point>& lo, const std::optional<Point>& hi,
                              const std::optional<std::string>& solid);
@@ -313,11 +295,9 @@ class Session {
   std::vector<std::pair<std::string, Real>> heatFlows(const Snapshot& snapshot, const std::vector<Face>* restrictTo) const;
 
   // model specification
-  std::unique_ptr<VoxelGrid> m_grid;       // the geometry is either a voxel grid ...
-  Real m_voxelSize = 0;
-  std::unique_ptr<ImportedMesh> m_imported; // ... or a mesh; its elements carry the material ids
+  std::unique_ptr<ImportedMesh> m_imported;  // its elements carry the material ids
   std::vector<MaterialAssignment> m_assignments;
-  std::string m_nextStep = "there is no model yet; call create_voxel_grid or create_part first";
+  std::string m_nextStep = "there is no model yet; call import_cad or load_mesh first";
   MaterialLibrary m_library;               // materials available to assign_material
   std::vector<MaterialRecord> m_materials;  // index = material id; 0 is "no material"
   std::vector<SurfaceSpec> m_surfaces;

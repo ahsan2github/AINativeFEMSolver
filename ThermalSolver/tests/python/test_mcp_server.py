@@ -7,6 +7,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mesh_fixtures import write_hex_msh  # noqa: E402
+
 META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
         "io.modelcontextprotocol/clientInfo": {"name": "test", "version": "1"},
         "io.modelcontextprotocol/clientCapabilities": {}}
@@ -67,9 +70,10 @@ def test_legacy_handshake(client):
     assert client.request("tools/list", meta=None)["result"]["tools"]
 
 
-def test_steady_bar(client):
+def test_steady_bar(client, tmp_path):
+    bar = write_hex_msh(tmp_path / "bar.msh", (0.1, 0.01, 0.01), (20, 2, 2))
     assert client.tool("describe_model")["isError"]                          # no model yet
-    client.tool("create_voxel_grid", size=[0.1, 0.01, 0.01], voxel_size=0.005)
+    client.tool("load_mesh", path=bar)
     client.tool("set_material", name="steel", conductivity=50)
     client.tool("fix_temperature", surface="left", temperature=400)
     client.tool("fix_temperature", surface="right", temperature=300)
@@ -78,14 +82,16 @@ def test_steady_bar(client):
     assert flow["heat_flow"] == pytest.approx(5, abs=1e-3)                   # k A dT / L = 50 * 1e-4 * 100 / 0.1 W
 
 
-def test_tool_errors_are_results_not_protocol_errors(client):
-    client.tool("create_voxel_grid", size=[0.1, 0.01, 0.01], voxel_size=0.005)
+def test_tool_errors_are_results_not_protocol_errors(client, tmp_path):
+    bar = write_hex_msh(tmp_path / "bar.msh", (0.1, 0.01, 0.01), (20, 2, 2))
+    client.tool("load_mesh", path=bar)
     reply = client.tool("fix_temperature", surface="left", temperature=-5)
     assert reply["isError"] and "temperature" in reply["content"][0]["text"]
 
 
-def test_a_running_solve_can_be_cancelled(client):
-    client.tool("create_voxel_grid", size=[0.05, 0.05, 0.05], voxel_size=0.005)
+def test_a_running_solve_can_be_cancelled(client, tmp_path):
+    block = write_hex_msh(tmp_path / "block.msh", (0.05, 0.05, 0.05), (10, 10, 10))
+    client.tool("load_mesh", path=block)
     client.tool("set_material", name="steel", conductivity=50, density=7900, specific_heat=480)
     client.ask("tools/call", {"name": "solve_transient", "arguments": {"end_time": 90000, "time_step": 1}})
     client.send({"method": "notifications/cancelled", "params": {"requestId": client.count}})

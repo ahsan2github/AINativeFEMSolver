@@ -16,6 +16,7 @@ class CommandsViewModel : public QObject
     QML_UNCREATABLE("Created in C++")
     Q_PROPERTY(QVariantList menus READ menus CONSTANT)
     Q_PROPERTY(int currentMenu READ currentMenu NOTIFY tabsChanged)
+    Q_PROPERTY(bool menuOpen READ menuOpen NOTIFY tabsChanged)
     Q_PROPERTY(QVariantList groups READ groups NOTIFY tabsChanged)
     Q_PROPERTY(QString note READ note NOTIFY tabsChanged)
     Q_PROPERTY(QString currentCommand READ currentCommand NOTIFY commandChanged)
@@ -31,12 +32,15 @@ class CommandsViewModel : public QObject
     Q_PROPERTY(int shownActivity READ shownActivity WRITE setShownActivity NOTIFY shownActivityChanged)
     Q_PROPERTY(QVariantList results READ results NOTIFY shownActivityChanged)
     Q_PROPERTY(QString modelSummary READ modelSummary NOTIFY modelChanged)
+    Q_PROPERTY(QVariantList definedSurfaces READ definedSurfaces NOTIFY modelChanged)
+    Q_PROPERTY(QString resultsFolder READ resultsFolder NOTIFY modelChanged)
 
 public:
     explicit CommandsViewModel(workbench::SolverClient &solver, QObject *parent = nullptr);
 
     QVariantList menus() const;
     int currentMenu() const { return m_menu; }
+    bool menuOpen() const { return m_menuOpen; }
     QVariantList groups() const;
     QString note() const;
     QString currentCommand() const { return QString::fromStdString(m_command.m_label); }
@@ -53,12 +57,17 @@ public:
     void setShownActivity(int row);
     QVariantList results() const;
     QString modelSummary() const;
+    QVariantList definedSurfaces() const;
+    QString resultsFolder() const;
 
     Q_INVOKABLE void selectMenu(int index);
+    Q_INVOKABLE void toggleMenu(int index);
     Q_INVOKABLE void selectCommand(int group, int command);
     Q_INVOKABLE QString value(const QString &field) const;
     Q_INVOKABLE void setValue(const QString &field, const QString &text);
     Q_INVOKABLE void run();
+    Q_INVOKABLE void defineCadSurface(const QString &name, const QVariantList &faces);
+    Q_INVOKABLE void openResultsFolder() const;
     Q_INVOKABLE void cancel() { m_solver.cancel(); }
 
 public slots:
@@ -74,13 +83,15 @@ signals:
     void activitiesChanged();
     void shownActivityChanged();
     void modelChanged();
+    void cadSurfaceDefined();
 
 private:
     void updateFields();
     void addActivity(const workbench::Activity &activity);
 
     workbench::SolverClient &m_solver;
-    int m_menu = 1;                         // Geometry
+    int m_menu = 2;                         // Geometry
+    bool m_menuOpen = false;
     workbench::Command m_command;
     std::vector<workbench::FormField> m_fields;
     QVariantList m_fieldList;

@@ -18,7 +18,6 @@ namespace fem3d {
 namespace {
 
 constexpr Real kInf = std::numeric_limits<Real>::infinity();
-constexpr Index kMaxVoxels = 2000000;
 
 Vec3 vec(const Point& point) { return Vec3(point[0], point[1], point[2]); }
 Point pt(const Vec3& v) { return {v[0], v[1], v[2]}; }
@@ -201,7 +200,7 @@ std::string Session::SourceSpec::label() const {
 
 // ============================================================================ construction / geometry
 // Material id 0 is a placeholder for "no material assigned". checkSolvable() refuses to solve while any
-// voxel uses it; it carries dummy properties only so that the core's own validation of the material list passes.
+// element uses it; it carries dummy properties only so that the core's own validation of the material list passes.
 Session::Session() {
   const auto one = std::make_shared<ConstantProperty>(1.0);
   m_materials.emplace_back();
@@ -209,7 +208,7 @@ Session::Session() {
 }
 
 void Session::requireModel(const std::string& fn) const {
-  if (!m_grid && !m_imported) fail(fn, m_nextStep);
+  if (!m_imported) fail(fn, m_nextStep);
 }
 
 void Session::clear_model(const std::string& next_step) {
@@ -223,7 +222,6 @@ void Session::clear_model(const std::string& next_step) {
 }
 
 void Session::discard_mesh(const std::string& next_step) {
-  m_grid.reset();
   m_imported.reset();
   m_nextStep = next_step;
   m_meshValid = false;
@@ -266,7 +264,7 @@ std::vector<std::string> Session::solid_names() const {
 }
 
 int Session::solidIndex(const std::string& fn, const std::string& name) const {
-  if (!m_imported) fail(fn, "a voxel grid has no named solids; use region_min and region_max");
+  requireModel(fn);
   std::string names;
   for (size_t i = 0; i < m_imported->m_solids.size(); ++i) {
     if (m_imported->m_solids[i] == name) return static_cast<int>(i);
@@ -288,7 +286,6 @@ Index Session::applyAssignment(const MaterialAssignment& assignment) {
 }
 
 Real Session::nodeSpacing(const Vec3& x) const {
-  if (m_grid) return m_voxelSize;
   const Mesh& mesh = m_imported->m_mesh;
   Index best = 0;
   Real d = kInf;
@@ -307,87 +304,6 @@ Real Session::nodeSpacing(const Vec3& x) const {
   return static_cast<int>(fn.size()) > corners ? length / 2 : length;   // quadratic: nodes at the midsides too
 }
 
-GridResult Session::create_voxel_grid(const Point& size, Real voxel_size, const Point& origin) {
-  const std::string fn = "create_voxel_grid";
-  checkPositive(fn, "voxel_size", voxel_size);
-  for (int d = 0; d < 3; ++d) checkPositive(fn, "size components", size[d]);
-  GridResult result;
-  long long total = 1;
-  for (int d = 0; d < 3; ++d) {
-    result.m_voxels[d] = std::max(1, static_cast<int>(std::lround(size[d] / voxel_size)));
-    result.m_actualSize[d] = result.m_voxels[d] * voxel_size;
-    total *= result.m_voxels[d];
-  }
-  if (total > kMaxVoxels)
-    fail(fn, "this needs " + std::to_string(total) + " voxels (" + std::to_string(result.m_voxels[0]) + " x " +
-                 std::to_string(result.m_voxels[1]) + " x " + std::to_string(result.m_voxels[2]) + "), more than the limit of " +
-                 std::to_string(kMaxVoxels) + ". Use a larger voxel_size. Lengths are in metres (3 mm = 0.003).");
-  for (int d = 0; d < 3; ++d)
-    if (std::abs(result.m_actualSize[d] - size[d]) > 1e-6 * size[d])
-      result.m_warnings.push_back("size " + fmt(size[d]) + " m in " + "xyz"[d] + " is not a multiple of voxel_size; rounded to " +
-                           fmt(result.m_actualSize[d]) + " m");
-  if (*std::max_element(size.begin(), size.end()) > 5)
-    result.m_warnings.push_back("the part is larger than 5 m; lengths are in metres (20 mm = 0.02)");
-  if (std::min({result.m_voxels[0], result.m_voxels[1], result.m_voxels[2]}) < 2)
-    result.m_warnings.push_back("only one voxel across some direction; the temperature cannot vary through that thickness");
-
-  clear_model(m_nextStep);
-  m_grid = std::make_unique<VoxelGrid>(result.m_voxels[0], result.m_voxels[1], result.m_voxels[2], Vec3::Constant(voxel_size), vec(origin));
-  m_voxelSize = voxel_size;
-  return result;
-}
-
-CutResult Session::applyCut(const std::string& fn, const std::string& name,
-                            const std::function<bool(const Vec3&)>& inside) {
-  requireModel(fn);
-  if (!m_grid) fail(fn, "this model is a finished mesh and cannot be cut; start again with create_part or create_voxel_grid");
-  checkName(fn, name);
-  if (isBuiltInSurface(name)) fail(fn, "'" + name + "' is a built-in surface name; choose another name");
-  for (const auto& surface : m_surfaces)
-    if (surface.m_name == name) fail(fn, "'" + name + "' is already a surface made with define_surface; choose another name");
-  Index hit = 0;
-  const VoxelGrid& grid = *m_grid;
-  for (int k = 0; k < grid.nz(); ++k)
-    for (int j = 0; j < grid.ny(); ++j)
-      for (int i = 0; i < grid.nx(); ++i)
-        if (grid.active(i, j, k) && inside(grid.voxelCenter(i, j, k))) ++hit;
-  CutResult result;
-  if (hit == grid.numActive()) fail(fn, "this cut would remove the whole part; check the position and size (in metres)");
-  m_grid->subtract(name, inside);
-  result.m_removedVoxels = hit;
-  result.m_remainingVoxels = m_grid->numActive();
-  if (hit == 0)
-    result.m_warnings.push_back("the cut removed no voxels: it lies outside the part or is thinner than one voxel (" +
-                         fmt(m_voxelSize) + " m)");
-  m_meshValid = false;
-  modelChanged();
-  return result;
-}
-
-CutResult Session::subtract_box(const std::string& name, const Point& min, const Point& max) {
-  const Vec3 lo = vec(min), hi = vec(max);
-  if ((lo.array() > hi.array()).any()) fail("subtract_box", "min " + fmt(min) + " must be <= max " + fmt(max) + " in every component");
-  return applyCut("subtract_box", name, [lo, hi](const Vec3& c) { return inBox(c, lo, hi); });
-}
-
-CutResult Session::subtract_cylinder(const std::string& name, const Point& center, const std::string& axis, Real radius) {
-  const std::string fn = "subtract_cylinder";
-  const int ax = axisIndex(fn, axis);
-  checkPositive(fn, "radius", radius);
-  const Vec3 c0 = vec(center);
-  return applyCut(fn, name, [c0, ax, radius](const Vec3& c) {
-    Vec3 d = c - c0;
-    d[ax] = 0;
-    return d.norm() <= radius;
-  });
-}
-
-CutResult Session::subtract_sphere(const std::string& name, const Point& center, Real radius) {
-  checkPositive("subtract_sphere", "radius", radius);
-  const Vec3 c0 = vec(center);
-  return applyCut("subtract_sphere", name, [c0, radius](const Vec3& c) { return (c - c0).norm() <= radius; });
-}
-
 // ============================================================================ materials
 MaterialResult Session::addMaterial(const std::string& fn, const std::string& name, MaterialRecord record,
                                     const std::optional<Point>& lo, const std::optional<Point>& hi,
@@ -404,17 +320,8 @@ MaterialResult Session::addMaterial(const std::string& fn, const std::string& na
   result.m_warnings = record.m_warnings;
   if (id == m_materials.size()) m_materials.emplace_back();
   m_materials[id] = std::move(record);
-  if (m_grid) {
-    m_grid->setMaterial(static_cast<int>(id), a, b);
-    const VoxelGrid& grid = *m_grid;
-    for (int k = 0; k < grid.nz(); ++k)
-      for (int j = 0; j < grid.ny(); ++j)
-        for (int i = 0; i < grid.nx(); ++i)
-          if (grid.active(i, j, k) && inBox(grid.voxelCenter(i, j, k), a, b)) ++result.m_elementsAssigned;
-  } else {
-    m_assignments.push_back({static_cast<int>(id), a, b, solid.value_or("")});
-    result.m_elementsAssigned = applyAssignment(m_assignments.back());
-  }
+  m_assignments.push_back({static_cast<int>(id), a, b, solid.value_or("")});
+  result.m_elementsAssigned = applyAssignment(m_assignments.back());
   if (result.m_elementsAssigned == 0) result.m_warnings.push_back("the region contains no element centers; nothing got this material");
   m_meshValid = false;
   modelChanged();
@@ -520,7 +427,7 @@ void Session::ensureMesh() {
   requireModel("model");
   if (m_meshValid) return;
   m_problem = Problem{};
-  m_problem.m_mesh = m_grid ? m_grid->buildMesh() : m_imported->m_mesh;
+  m_problem.m_mesh = m_imported->m_mesh;
   for (const SurfaceSpec& spec : m_surfaces)
     if (m_problem.m_mesh.hasFaceSet(spec.m_from) && !m_problem.m_mesh.hasFaceSet(spec.m_name)) m_problem.m_mesh.addFaceSet(spec.m_name, selectFaces(spec), spec.m_description);
   m_meshValid = true;
@@ -535,11 +442,19 @@ std::string Session::canonicalSurface(const std::string& name) {
 std::vector<Face> Session::selectFaces(const SurfaceSpec& spec) const {
   const Mesh& mesh = m_problem.m_mesh;
   std::vector<Face> out;
-  // Voxel faces sit on multiples of the voxel size, so a plane may be up to half a voxel off. Faces of a
-  // mesh lie on the geometry, where another plane can be close.
+  if (spec.m_by == "cad_faces") {
+    std::set<long long> seen;
+    for (int faceId : spec.m_cadFaces) {
+      const auto it = m_imported->m_cadFaces.find(faceId);
+      if (it == m_imported->m_cadFaces.end()) continue;
+      for (const Face& face : it->second)
+        if (seen.insert(faceKey(face)).second) out.push_back(face);
+    }
+    return out;
+  }
   const auto [lo, hi] = boundingBox(mesh);
   const Real tol = 1e-6 * (hi - lo).norm();
-  const Real planeTol = m_grid ? 0.5 * m_voxelSize : 1e-3 * (hi - lo).norm();
+  const Real planeTol = 1e-3 * (hi - lo).norm();
   const Vec3 dir = vec(spec.m_direction).normalized();
   const Real cosTol = std::cos(spec.m_angle * kPi / 180) - 1e-12;
   for (const Face& face : mesh.faceSet(spec.m_from)) {
@@ -576,9 +491,8 @@ ModelDescription Session::describe_model() {
   const auto [lo, hi] = boundingBox(mesh);
   description.m_boundingBoxMin = pt(lo);
   description.m_boundingBoxMax = pt(hi);
-  description.m_mesh = (m_grid ? "voxel grid" : m_imported->m_source) + ", " + elementTypes(mesh);
-  if (m_grid) description.m_voxelSize = m_voxelSize;
-  else description.m_solids = solidInfo(*m_imported);
+  description.m_mesh = m_imported->m_source + ", " + elementTypes(mesh);
+  description.m_solids = solidInfo(*m_imported);
   description.m_elements = mesh.numElems();
   description.m_nodes = mesh.numNodes();
   std::vector<Index> count(m_materials.size(), 0);
@@ -602,7 +516,8 @@ SurfaceResult Session::define_surface(const std::string& name, const std::string
                                       std::optional<Point> min, std::optional<Point> max,
                                       std::optional<std::string> axis, std::optional<Real> coordinate,
                                       std::optional<Point> direction, Real angle_tolerance,
-                                      std::optional<Point> point, std::optional<Real> radius) {
+                                      std::optional<Point> point, std::optional<Real> radius,
+                                      std::optional<std::vector<int>> cad_faces) {
   const std::string fn = "define_surface";
   requireModel(fn);
   checkName(fn, name);
@@ -618,7 +533,20 @@ SurfaceResult Session::define_surface(const std::string& name, const std::string
   };
   std::ostringstream desc;
   desc << "user surface: faces of '" << spec.m_from << "' ";
-  if (by == "box") {
+  if (by == "cad_faces") {
+    need(cad_faces && !cad_faces->empty(), "cad_faces");
+    if (m_imported->m_cadFaces.empty())
+      fail(fn, "no CAD face information is available on this mesh; import a CAD file and mesh it, or select by box, plane, normal or near_point");
+    std::set<int> uniqueIds;
+    for (int faceId : *cad_faces) {
+      if (faceId < 1 || !m_imported->m_cadFaces.count(faceId))
+        fail(fn, "CAD face " + std::to_string(faceId) + " is not an exterior face of the meshed part");
+      uniqueIds.insert(faceId);
+    }
+    spec.m_cadFaces.assign(uniqueIds.begin(), uniqueIds.end());
+    desc.str("");
+    desc << "user surface from " << spec.m_cadFaces.size() << (spec.m_cadFaces.size() == 1 ? " CAD face" : " CAD faces");
+  } else if (by == "box") {
     need(min && max, "min and max");
     spec.m_min = *min;
     spec.m_max = *max;
@@ -642,7 +570,7 @@ SurfaceResult Session::define_surface(const std::string& name, const std::string
     spec.m_radius = *radius;
     desc << "within " << fmt(*radius) << " m of " << fmt(*point);
   } else {
-    fail(fn, "by must be 'box', 'plane', 'normal' or 'near_point', got '" + by + "'");
+    fail(fn, "by must be 'cad_faces', 'box', 'plane', 'normal' or 'near_point', got '" + by + "'");
   }
   spec.m_description = desc.str();
   std::vector<Face> faces = selectFaces(spec);
@@ -866,7 +794,7 @@ SourceResult Session::add_moving_heat_source(const std::string& name, Real power
     result.m_pathEnd = end;
   }
   const Real spacing = nodeSpacing(vec(start_point));
-  const std::string finer = m_grid ? "use a smaller voxel_size" : "use a smaller element_size, or fine_size around the path";
+  const std::string finer = "use a smaller element_size, or fine_size around the path";
   if (beam_radius < 2 * spacing)
     result.m_warnings.push_back("beam_radius spans fewer than 2 node spacings (" + fmt(spacing) + " m); the heating is poorly resolved (" + finer + ")");
   if (depth < spacing) result.m_warnings.push_back("depth is less than one node spacing; the deposited power will be inaccurate (" + finer + ")");
@@ -1235,7 +1163,7 @@ ExportResult Session::export_vtk(const std::string& path) {
   snapshotAt(fn, {});
   if (path.empty()) fail(fn, "path must not be empty");
   namespace fs = std::filesystem;
-  const fs::path base(path);
+  const fs::path base = fs::u8path(path);
   if (base.has_parent_path()) fs::create_directories(base.parent_path());
   const Mesh& mesh = m_problem.m_mesh;
   MatX matId(mesh.numElems(), 1);
@@ -1245,16 +1173,16 @@ ExportResult Session::export_vtk(const std::string& path) {
   pvd << "<?xml version=\"1.0\"?>\n<VTKFile type=\"Collection\" version=\"0.1\">\n<Collection>\n";
   for (size_t i = 0; i < m_results.size(); ++i) {
     std::ostringstream name;
-    name << base.filename().string() << '_' << std::setw(4) << std::setfill('0') << i << ".vtu";
-    const fs::path file = base.parent_path() / name.str();
-    writeVtu(file.string(), mesh, {{"temperature", m_results[i].m_T}},
+    name << base.filename().u8string() << '_' << std::setw(4) << std::setfill('0') << i << ".vtu";
+    const fs::path file = base.parent_path() / fs::u8path(name.str());
+    writeVtu(file.u8string(), mesh, {{"temperature", m_results[i].m_T}},
              {{"heat_flux", elementHeatFlux(m_problem, m_results[i].m_T)}, {"material", matId}});
-    result.m_files.push_back(file.string());
+    result.m_files.push_back(file.u8string());
     pvd << "<DataSet timestep=\"" << std::setprecision(10) << m_results[i].m_t << "\" file=\"" << name.str() << "\"/>\n";
   }
   pvd << "</Collection>\n</VTKFile>\n";
   const std::string pvdPath = path + ".pvd";
-  std::ofstream os(pvdPath);
+  std::ofstream os(fs::u8path(pvdPath));
   if (!os) fail(fn, "cannot write '" + pvdPath + "'");
   os << pvd.str();
   result.m_files.push_back(pvdPath);

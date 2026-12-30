@@ -12,7 +12,7 @@ ApplicationWindow {
     property bool commandHidden: false      // closed with x; the next click on a tab shows it again
 
     function showSettings(tab: int) {
-        window.commands.selectMenu(0);
+        window.commands.selectMenu(1);
         window.commands.selectCommand(0, tab);
     }
 
@@ -23,6 +23,7 @@ ApplicationWindow {
     visible: true
     title: qsTr("FEM3D Workbench")
     color: Theme.window
+    font.family: Theme.fontFamily
     font.pixelSize: Theme.normal
 
     header: Column {
@@ -31,6 +32,7 @@ ApplicationWindow {
             commands: window.commands
         }
         ContextTabBar {
+            objectName: "contextTabBar"
             width: parent.width
             commands: window.commands
         }
@@ -61,31 +63,75 @@ ApplicationWindow {
 
             Loader {
                 anchors.fill: parent
-                anchors.rightMargin: 28
+                anchors.rightMargin: 1
                 sourceComponent: {
                     switch (window.commands.page) {
                     case "llm": return llmPage;
                     case "solver": return solverPage;
+                    case "define_surface": return defineSurfacePage;
                     case "form": return formPage;
                     default: return null;
                     }
                 }
             }
-            ToolButton {
+
+            // Crisp icon close button aligned cleanly in the panel header
+            AbstractButton {
+                id: closePanelButton
+                z: 10
                 anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.margins: 4
-                width: 26
-                height: 26
+                anchors.rightMargin: 12
+                anchors.topMargin: 13
+                width: 28
+                height: 28
+                hoverEnabled: true
                 text: "×"
                 Accessible.name: qsTr("Close the panel")
+                ToolTip.visible: hovered
+                ToolTip.delay: 500
+                ToolTip.text: qsTr("Close panel")
                 onClicked: window.commandHidden = true
+
+                contentItem: Item {
+                    IconGlyph {
+                        anchors.centerIn: parent
+                        width: 13
+                        height: 13
+                        name: "close"
+                        color: closePanelButton.hovered ? Theme.text : Theme.dim
+                    }
+                }
+                background: Rectangle {
+                    radius: Theme.radiusSmall
+                    color: closePanelButton.down ? Theme.pressed
+                         : closePanelButton.hovered ? Theme.hover
+                         : "transparent"
+                    border.width: closePanelButton.visualFocus ? 1.5 : 0
+                    border.color: Theme.accent
+                    Behavior on color { ColorAnimation { duration: 100 } }
+                }
             }
+
             Rectangle {
                 anchors.right: parent.right
                 width: 1
                 height: parent.height
                 color: Theme.line
+            }
+        }
+
+        // Subtle drop edge next to the open command panel
+        Rectangle {
+            visible: commandPanel.visible
+            anchors.left: commandPanel.right
+            anchors.top: commandPanel.top
+            anchors.bottom: commandPanel.bottom
+            width: 8
+            gradient: Gradient {
+                orientation: Gradient.Horizontal
+                GradientStop { position: 0.0; color: Theme.dark ? Qt.rgba(0, 0, 0, 0.28) : Qt.rgba(15 / 255, 23 / 255, 42 / 255, 0.06) }
+                GradientStop { position: 1.0; color: "transparent" }
             }
         }
 
@@ -123,6 +169,10 @@ ApplicationWindow {
     Component {
         id: formPage
         CommandForm { commands: window.commands }
+    }
+    Component {
+        id: defineSurfacePage
+        DefineSurface { commands: window.commands; geometry: window.geometry }
     }
     Component {
         id: llmPage

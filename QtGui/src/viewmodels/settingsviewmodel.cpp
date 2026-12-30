@@ -4,7 +4,15 @@
 #include <QDir>
 #include <QFileInfo>
 
+#include <algorithm>
+
 using namespace workbench;
+
+namespace {
+constexpr int kMinChatFontSize = 11;
+constexpr int kMaxChatFontSize = 24;
+constexpr int kDefaultChatFontSize = 14;
+} // namespace
 
 static_assert(int(LlamaServer::State::Loading) == SettingsViewModel::Starting && int(LlamaServer::State::Ready) == SettingsViewModel::Ready
               && int(LlamaServer::State::Failed) == SettingsViewModel::Failed);
@@ -75,6 +83,15 @@ int SettingsViewModel::contextSize() const { return m_settings.value("llm/contex
 void SettingsViewModel::setContextSize(int tokens) { store("llm/contextSize", tokens); }
 bool SettingsViewModel::thinking() const { return m_settings.value("llm/thinking", true).toBool(); }
 void SettingsViewModel::setThinking(bool on) { store("llm/thinking", on); }
+int SettingsViewModel::chatFontSize() const
+{
+    return std::clamp(m_settings.value("ui/chatFontSize", kDefaultChatFontSize).toInt(), kMinChatFontSize, kMaxChatFontSize);
+}
+void SettingsViewModel::setChatFontSize(int pixels)
+{
+    store("ui/chatFontSize", std::clamp(pixels, kMinChatFontSize, kMaxChatFontSize));
+}
+void SettingsViewModel::adjustChatFontSize(int delta) { setChatFontSize(chatFontSize() + delta); }
 QString SettingsViewModel::solverRoot() const
 {
     return QString::fromStdString(findProjectRoot(m_settings.value("solver/root").toString().toStdString(),

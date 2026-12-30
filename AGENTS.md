@@ -22,7 +22,7 @@ ctest --test-dir FEM3D-build -C Release --output-on-failure
 ```
 Use Release only: Debug tests are too slow (one solver test took 5 min).
 
-**Python tests (54), from `ThermalSolver\`:**
+**Python tests (55), from `ThermalSolver\`:**
 ```
 python -m pytest -q -p no:cacheprovider tests/python ../Meshing/tests
 ```
@@ -46,7 +46,7 @@ Python must be 3.15 at the path above; the solver module only loads in 3.15.
 
 - Headers: `#pragma once`; local includes first (quoted), then standard library (angle brackets).
 - Namespaces: `fem3d` (ThermalSolver), `workbench` (AppCore). File-local helpers in an anonymous `namespace { ... }  // namespace`.
-- **Every member variable is named `m_variableName`** (`m_problem`, `m_voxelSize`): private and public, in classes and in structs. Camel case after `m_`; a physical symbol keeps its capital (`m_T`, `m_Told`). No trailing or leading underscore. Exceptions: static constants (`kMaxTurns`) and enum values. Local variables and parameters never start with `m_`.
+- **Every member variable is named `m_variableName`** (`m_problem`, `m_imported`): private and public, in classes and in structs. Camel case after `m_`; a physical symbol keeps its capital (`m_T`, `m_Told`). No trailing or leading underscore. Exceptions: static constants (`kMaxTurns`) and enum values. Local variables and parameters never start with `m_`.
 - Variable names are never a single character except a loop variable (`i`, `j`, `k`, `it`). Use self-documenting names like `rowIndex`, `nodeIdx`, `displacement`, `residual`.
 - Type aliases `Real` (floating point) and `Index` are used throughout; document physical units in comments (SI: m, K, s, W).
 - Error handling: throw `std::invalid_argument` for bad input at API boundaries, `std::runtime_error` for solver failures. Never silently return defaults.
