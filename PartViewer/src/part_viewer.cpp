@@ -59,6 +59,8 @@ const Quantity_Color kPart(0.36, 0.55, 0.75, Quantity_TOC_sRGB);
 const Quantity_Color kHoverFace(0.56, 0.78, 0.98, Quantity_TOC_sRGB);
 const Quantity_Color kSelectedFace(0.95, 0.52, 0.14, Quantity_TOC_sRGB);
 constexpr V3d_TypeOfOrientation kCorner = V3d_XposYnegZpos;   // front, right and top are visible
+constexpr int kTriedronClearanceX = 32;                       // extra right margin (px) so axis labels stay off the edge
+constexpr int kTriedronClearanceY = 18;                       // extra bottom margin (px)
 
 Quantity_Color toOcct(const Color& color) { return Quantity_Color(color.m_r, color.m_g, color.m_b, Quantity_TOC_sRGB); }
 
@@ -364,6 +366,10 @@ void PartViewer::setMeshVisible(bool visible) {
 void PartViewer::setColors(Color background, Color edges) {
   m_impl->m_view->SetBackgroundColor(toOcct(background));
   m_impl->m_view->TriedronDisplay(Aspect_TOTP_RIGHT_LOWER, toOcct(edges), 0.08, V3d_ZBUFFER);
+  if (const auto& persistence = m_impl->m_view->Trihedron()->TransformPersistence(); !persistence.IsNull()) {
+    const NCollection_Vec2<int> offset = persistence->Offset2d();
+    persistence->SetOffset2d(NCollection_Vec2<int>(offset.x() + kTriedronClearanceX, offset.y() + kTriedronClearanceY));
+  }
   m_impl->m_edges = edges;
   m_impl->applyEdges();
   if (!m_impl->m_object.IsNull()) m_impl->m_context->Redisplay(m_impl->m_object, false);
