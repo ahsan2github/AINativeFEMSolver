@@ -20,6 +20,7 @@ class SettingsViewModel : public QObject
     Q_PROPERTY(QString serverPath READ serverPath WRITE setServerPath NOTIFY settingsChanged)
     Q_PROPERTY(int contextSize READ contextSize WRITE setContextSize NOTIFY settingsChanged)
     Q_PROPERTY(bool thinking READ thinking WRITE setThinking NOTIFY settingsChanged)
+    Q_PROPERTY(int chatFontSize READ chatFontSize WRITE setChatFontSize NOTIFY settingsChanged)
     Q_PROPERTY(QString solverRoot READ solverRoot WRITE setSolverRoot NOTIFY settingsChanged)
     Q_PROPERTY(QString python READ python WRITE setPython NOTIFY settingsChanged)
     Q_PROPERTY(State llmState READ llmState NOTIFY llmChanged)
@@ -43,6 +44,8 @@ public:
     void setContextSize(int tokens);
     bool thinking() const;
     void setThinking(bool on);
+    int chatFontSize() const;
+    void setChatFontSize(int pixels);
     QString solverRoot() const;
     void setSolverRoot(const QString &path);
     QString python() const;
@@ -56,6 +59,7 @@ public:
     Q_INVOKABLE void loadModel();
     Q_INVOKABLE void unloadModel();
     Q_INVOKABLE void startSolver();
+    Q_INVOKABLE void adjustChatFontSize(int delta);
 
 signals:
     void modelsChanged();

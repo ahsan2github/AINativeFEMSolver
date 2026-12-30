@@ -116,24 +116,66 @@ Item {
                 onClicked: root.open = false
             }
             Text {
-                anchors.right: newChat.left
+                anchors.right: actions.left
                 anchors.rightMargin: 8
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, parent.width / 2 - newChat.width - 60)
+                width: Math.max(0, parent.width / 2 - actions.width - 60)
                 horizontalAlignment: Text.AlignRight
                 elide: Text.ElideMiddle
                 color: Theme.dim
                 font.pixelSize: Theme.small
                 text: root.settings.llmState === SettingsViewModel.Ready ? root.settings.modelName : ""
             }
-            PushButton {
-                id: newChat
+            Row {
+                id: actions
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                text: qsTr("New chat")
-                enabled: conversation.count > 0
-                onClicked: root.chat.clear()
+                spacing: 6
+
+                Row {
+                    visible: root.page === OutputDrawer.Chat
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 4
+
+                    PushButton {
+                        width: 34
+                        leftPadding: 4
+                        rightPadding: 4
+                        text: qsTr("A-")
+                        enabled: root.settings.chatFontSize > 11
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Smaller conversation text (Ctrl+Wheel)")
+                        onClicked: root.settings.adjustChatFontSize(-1)
+                    }
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 32
+                        horizontalAlignment: Text.AlignHCenter
+                        color: Theme.dim
+                        font.pixelSize: Theme.small
+                        text: root.settings.chatFontSize + "px"
+                    }
+                    PushButton {
+                        width: 34
+                        leftPadding: 4
+                        rightPadding: 4
+                        text: qsTr("A+")
+                        enabled: root.settings.chatFontSize < 24
+                        ToolTip.visible: hovered
+                        ToolTip.delay: 500
+                        ToolTip.text: qsTr("Larger conversation text (Ctrl+Wheel)")
+                        onClicked: root.settings.adjustChatFontSize(1)
+                    }
+                }
+                PushButton {
+                    id: newChat
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("New chat")
+                    enabled: conversation.count > 0
+                    onClicked: root.chat.clear()
+                }
             }
         }
 
@@ -149,6 +191,8 @@ Item {
                 visible: root.page === OutputDrawer.Chat
                 chat: root.chat
                 ready: root.settings.llmState === SettingsViewModel.Ready
+                fontSize: root.settings.chatFontSize
+                onFontZoomRequested: delta => root.settings.adjustChatFontSize(delta)
             }
             ResultsPane {
                 anchors.fill: parent

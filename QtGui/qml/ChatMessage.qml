@@ -12,6 +12,7 @@ Item {
     required property bool failed
     readonly property bool isTool: kind === ChatViewModel.Tool
     readonly property bool isUser: kind === ChatViewModel.User
+    property int fontSize: Theme.normal
     property bool expanded: false
 
     implicitHeight: bubble.height
@@ -42,7 +43,7 @@ Item {
                     text: (root.expanded ? "▾ " : "▸ ") + root.text
                           + (!root.finished ? qsTr("  running...") : root.failed ? qsTr("  failed") : "")
                     color: root.failed ? Theme.bad : root.finished ? Theme.good : Theme.accent
-                    font.pixelSize: Theme.small
+                    font.pixelSize: Math.max(10, root.fontSize - 1)
                 }
             }
             TextEdit {
@@ -56,7 +57,7 @@ Item {
                 selectedTextColor: Theme.highlightedText
                 wrapMode: TextEdit.Wrap
                 color: root.kind === ChatViewModel.Error ? Theme.bad : root.isTool ? Theme.dim : Theme.text
-                font.pixelSize: root.isTool ? Theme.small : Theme.normal
+                font.pixelSize: root.isTool ? Math.max(10, root.fontSize - 1) : root.fontSize
             }
         }
     }

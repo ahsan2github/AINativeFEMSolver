@@ -8,8 +8,11 @@ ListView {
 
     required property ChatViewModel chat
     required property bool ready
+    required property int fontSize
     // Follow the newest text unless the user has scrolled up.
     property bool follow: true
+
+    signal fontZoomRequested(int delta)
 
     clip: true
     spacing: 8
@@ -22,7 +25,18 @@ ListView {
         onPressedChanged: if (!pressed) root.follow = root.atYEnd
     }
 
-    delegate: ChatMessage { width: ListView.view.width - 20 }
+    WheelHandler {
+        acceptedModifiers: Qt.ControlModifier
+        onWheel: event => {
+            if (event.angleDelta.y !== 0)
+                root.fontZoomRequested(event.angleDelta.y > 0 ? 1 : -1);
+        }
+    }
+
+    delegate: ChatMessage {
+        width: ListView.view.width - 20
+        fontSize: root.fontSize
+    }
 
     Text {
         anchors.centerIn: parent
@@ -31,6 +45,7 @@ ListView {
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.WordWrap
         color: Theme.dim
+        font.pixelSize: root.fontSize
         text: root.ready
               ? qsTr("Describe an analysis, for example:\n\n\"A 100 x 10 x 10 mm steel bar with k = 50 W/(m K). The left end is at 400 K and the right end at 300 K. How much heat flows through it?\"")
               : qsTr("Load a language model to run analyses from the chat.")

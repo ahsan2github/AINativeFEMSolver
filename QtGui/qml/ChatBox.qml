@@ -160,6 +160,7 @@ Rectangle {
                     id: input
                     placeholderText: qsTr("Describe the analysis. Enter sends, Shift+Enter starts a new line.")
                     wrapMode: TextArea.Wrap
+                    font.pixelSize: root.settings.chatFontSize
                     Accessible.name: qsTr("Message to the assistant")
                     Keys.onPressed: event => {
                         const enter = event.key === Qt.Key_Return || event.key === Qt.Key_Enter;

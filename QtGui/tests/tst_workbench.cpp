@@ -241,6 +241,13 @@ private slots:
         QVERIFY(arrow);
         QVERIFY(qAbs(arrow->mapToScene({arrow->width() / 2, 0}).x() - m_window->width() / 2.0) <= 1);
 
+        // Chat font size controls in the Conversation header adjust and clamp the persisted font size.
+        const int initialFontSize = m_settings->chatFontSize();
+        QVERIFY(click("A+"));
+        QCOMPARE(m_settings->chatFontSize(), initialFontSize + 1);
+        QVERIFY(click("A-"));
+        QCOMPARE(m_settings->chatFontSize(), initialFontSize);
+
         QVERIFY(click("Hide output"));
         QTRY_VERIFY(drawer->height() > 0 && drawer->height() < full);
         QCOMPARE(drawer->mapToScene({0, drawer->height()}).y(), bottom);        // stays attached to the chat box
