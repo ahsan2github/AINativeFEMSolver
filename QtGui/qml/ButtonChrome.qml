@@ -1,75 +1,57 @@
 import QtQuick
 
-// Tactile 3D button surface with overhead lighting gradient, top specular rim, and a 2 px bottom depth ledge.
+// Clean flat-depth modern button chrome with smooth hover/press transitions and keyboard focus ring.
 Item {
     id: root
 
     property bool active: false         // primary / highlighted / selected state
+    property bool subtle: false         // borderless ghost style until hovered or active
+    property bool danger: false         // destructive / stop action accent
     property bool hovered: false
     property bool pressed: false
     property bool focused: false
     property bool enabledState: true
-    property real radius: 6
+    property real radius: Theme.radiusSmall
 
-    readonly property bool depressed: pressed && enabledState
-    readonly property color accentTop: Theme.mix(Theme.highlight, "#ffffff", hovered ? 0.28 : 0.18)
-    readonly property color accentBottom: Theme.mix(Theme.highlight, "#000000", hovered ? 0.08 : 0.18)
-    readonly property color accentBorder: Theme.mix(Theme.highlight, "#000000", 0.28)
-    readonly property color accentLedge: Theme.mix(Theme.highlight, "#000000", 0.45)
-
-    readonly property color neutralTop: Theme.dark
-        ? Theme.mix(Theme.panel, Theme.text, hovered ? 0.27 : 0.21)
-        : Theme.mix(Theme.window, Theme.panel, hovered ? 0.0 : 0.06)
-    readonly property color neutralBottom: Theme.dark
-        ? Theme.mix(Theme.panel, Theme.text, hovered ? 0.17 : 0.11)
-        : Theme.mix(Theme.panel, Theme.text, hovered ? 0.06 : 0.10)
-    readonly property color neutralBorder: Theme.dark
-        ? Theme.mix(Theme.panel, Theme.text, hovered ? 0.36 : 0.26)
-        : Theme.mix(Theme.panel, Theme.text, hovered ? 0.36 : 0.26)
-    readonly property color neutralLedge: Theme.dark
-        ? Qt.rgba(0, 0, 0, 0.72)
-        : Theme.mix(Theme.panel, Theme.text, 0.36)
-
-    readonly property color topColor: active ? accentTop : neutralTop
-    readonly property color bottomColor: active ? accentBottom : neutralBottom
-
-    opacity: enabledState ? 1.0 : 0.5
-
-    // Bottom 3D ledge / extruded base
-    Rectangle {
-        visible: !root.depressed && root.enabledState
-        anchors.fill: parent
-        anchors.topMargin: 2
-        radius: root.radius
-        color: root.active ? root.accentLedge : root.neutralLedge
+    readonly property color fillColor: {
+        if (danger) {
+            if (pressed && enabledState) return Theme.mix(Theme.bad, "#000000", 0.16);
+            if (hovered && enabledState) return Theme.mix(Theme.bad, Theme.dark ? "#ffffff" : "#000000", 0.10);
+            return Theme.bad;
+        }
+        if (active) {
+            if (pressed && enabledState) return Theme.accentPressed;
+            if (hovered && enabledState) return Theme.accentHover;
+            return Theme.highlight;
+        }
+        if (subtle) {
+            if (pressed && enabledState) return Theme.pressed;
+            if (hovered && enabledState) return Theme.hover;
+            return "transparent";
+        }
+        if (pressed && enabledState) return Theme.pressed;
+        if (hovered && enabledState) return Theme.hover;
+        return Theme.surface;
     }
 
-    // Main sculpted button face
+    readonly property color strokeColor: {
+        if (focused && enabledState) return Theme.accent;
+        if (danger) return "transparent";
+        if (active) return "transparent";
+        if (subtle) return hovered && enabledState ? Theme.line : "transparent";
+        return hovered && enabledState ? Theme.lineStrong : Theme.line;
+    }
+
+    opacity: enabledState ? 1.0 : 0.45
+
     Rectangle {
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.topMargin: root.depressed ? 2 : 0
-        anchors.bottomMargin: root.depressed || !root.enabledState ? 0 : 2
+        anchors.fill: parent
         radius: root.radius
-        border.width: root.focused ? 2 : 1
-        border.color: root.focused ? Theme.accent : (root.active ? root.accentBorder : root.neutralBorder)
+        color: root.fillColor
+        border.width: root.focused && root.enabledState ? 2 : 1
+        border.color: root.strokeColor
 
-        gradient: Gradient {
-            GradientStop { position: 0.0; color: root.depressed ? root.bottomColor : root.topColor }
-            GradientStop { position: 1.0; color: root.depressed ? root.topColor : root.bottomColor }
-        }
-
-        // Top inner specular highlight for a subtle bevelled 3D sheen
-        Rectangle {
-            visible: !root.depressed
-            x: Math.max(2, root.radius - 1)
-            y: 1
-            width: Math.max(0, parent.width - 2 * x)
-            height: 1
-            color: root.active ? Qt.rgba(1, 1, 1, 0.36)
-                 : Theme.dark ? Qt.rgba(1, 1, 1, 0.16) : Qt.rgba(1, 1, 1, 0.85)
-        }
+        Behavior on color { ColorAnimation { duration: 110; easing.type: Easing.OutQuad } }
+        Behavior on border.color { ColorAnimation { duration: 110; easing.type: Easing.OutQuad } }
     }
 }

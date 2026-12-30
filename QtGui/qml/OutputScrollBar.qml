@@ -1,21 +1,23 @@
 import QtQuick
 import QtQuick.Controls
 
-// Stays visible as long as there is something to scroll. The one of the style fades out when it is not used.
+// Slim, modern scrollbar that stays visible while scrollable so overflow is always discoverable.
 ScrollBar {
     id: root
 
     policy: size < 1 ? ScrollBar.AlwaysOn : ScrollBar.AlwaysOff
     minimumSize: 0.08
-    padding: 2
+    padding: 3
+    hoverEnabled: true
 
     contentItem: Rectangle {
-        implicitWidth: 8
-        implicitHeight: 8
-        radius: 4
-        color: root.pressed ? Theme.highlight : root.hovered ? Theme.dim : Theme.disabled
+        implicitWidth: 6
+        implicitHeight: 6
+        radius: 3
+        color: root.pressed ? Theme.accent : root.hovered ? Theme.dim : Theme.lineStrong
+        Behavior on color { ColorAnimation { duration: 100 } }
     }
     background: Rectangle {
-        color: Theme.strip
+        color: "transparent"
     }
 }

@@ -289,12 +289,12 @@ private slots:
         QVERIFY(click("Meshing"));
         QVERIFY(click("Load Mesh"));
         QVERIFY(type("Scale", "abc"));
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QCOMPARE(m_commands->errors().size(), 2);       // missing path and invalid scale
         picture("form_errors");
         m_commands->setValue("path", barMesh);
         QVERIFY(type("Scale", "1"));
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(1));
         QCOMPARE(result("Elements"), "80");
         QVERIFY(click("Check Mesh"));
@@ -305,7 +305,7 @@ private slots:
         QVERIFY(click("Custom"));
         QVERIFY(type("Name", "steel"));
         QVERIFY(type("Conductivity", "50"));
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(3));
         int runs = 3;
         for (const auto &[surface, kelvin] : {std::pair{"left", "400"}, std::pair{"right", "300"}}) {
@@ -320,12 +320,12 @@ private slots:
             QVERIFY(type("Temperature", kelvin));
             if (runs == 3)
                 picture("fixed_temperature");
-            QVERIFY(click("Run"));
+            QVERIFY(click("Apply"));
             QVERIFY(finished(++runs));
             QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
         }
         QVERIFY(click("Steady"));
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(6));
         QCOMPARE(result("Converged"), "yes");
         const QString resultsFolder = result("Results folder");
@@ -336,7 +336,7 @@ private slots:
         QVERIFY(click("Heat Flow"));
         QTRY_VERIFY(input(m_window->contentItem(), "Surface"));
         m_commands->setValue("surface", "left");
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(7));
         QCOMPARE(result("Heat flow"), "5");             // k A dT / L = 50 * 1e-4 * 100 / 0.1 W
         picture("heat_flow");
@@ -399,7 +399,7 @@ private slots:
         QTRY_COMPARE(drawer->height(), drawer->property("fullHeight").toDouble());
         const QImage covered = m_window->grabWindow();
         const QPointF middle = drawer->mapToScene({drawer->width() * 0.7, drawer->height() - 30}) * m_window->effectiveDevicePixelRatio();
-        QCOMPARE(covered.pixelColor(middle.toPoint()).rgb(), QGuiApplication::palette().color(QPalette::Window).rgb());
+        QCOMPARE(covered.pixelColor(middle.toPoint()).rgb(), drawer->property("panelColor").value<QColor>().rgb());
         picture("view_under_output");
         QVERIFY(click("Hide output"));
         QTRY_VERIFY(!drawer->isVisible());
@@ -423,7 +423,7 @@ private slots:
         QVERIFY2(pickAnyFace(), "clicking the CAD part did not select a face");
         QVERIFY(type("Surface name", "picked_before"));
         const int beforeDefine = int(m_commands->activities().size());
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(beforeDefine + 1));
         QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
         QTRY_VERIFY(m_geometry->selectedFaces().isEmpty());
@@ -449,7 +449,7 @@ private slots:
         QCOMPARE(m_commands->value("quadratic"), QString("true"));
         QVERIFY(type("Element size", "0.012"));
         const int beforeMesh = int(m_commands->activities().size());
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(beforeMesh + 1));
         QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
         QTRY_VERIFY2_WITH_TIMEOUT(m_geometry->meshFile().endsWith(".obj"), qPrintable(m_geometry->message()), 20000);
@@ -476,7 +476,7 @@ private slots:
         QVERIFY2(pickAnyFace(), "clicking the meshed CAD part did not select a face");
         QVERIFY(type("Surface name", "picked_after"));
         const int beforePost = int(m_commands->activities().size());
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(beforePost + 1));
         QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
         QVERIFY(hasSurface("picked_after"));
@@ -504,7 +504,7 @@ private slots:
         QVERIFY(type("End time", "90000"));
         QVERIFY(type("Time step", "1"));
         const int before = int(m_commands->activities().size());
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QTRY_VERIFY(m_commands->progress() > 0);
         QVERIFY(m_commands->progressText().contains("Time step"));
         auto *bar = m_window->findChild<QQuickItem *>("solverProgress");
@@ -540,7 +540,7 @@ private slots:
         const int before = int(m_commands->activities().size());
         QVERIFY(click("Temperature"));
         m_commands->setValue("stat", "at_point");
-        QVERIFY(click("Run"));
+        QVERIFY(click("Apply"));
         QVERIFY(finished(before + 1));
         QVERIFY(!m_commands->activities().constFirst().toMap().value("ok").toBool());
         QVERIFY(!result("Error").isEmpty());

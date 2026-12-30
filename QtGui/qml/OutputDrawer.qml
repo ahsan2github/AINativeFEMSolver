@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// All output: the conversation and the results of every run. Unrolls upwards from the chat box, which it sits on.
+// Output drawer: Conversation and Run results, smoothly unrolling upward from the chat bar.
 Item {
     id: root
 
@@ -10,9 +10,10 @@ Item {
     required property CommandsViewModel commands
     required property SettingsViewModel settings
     required property real fullHeight
+    readonly property color panelColor: Theme.panel
     property bool open: false
     property int page: OutputDrawer.Chat
-    property real unrolled: open ? 1 : 0        // animated, so that resizing the window is not
+    property real unrolled: open ? 1 : 0        // animated so resizing the window is not
 
     enum Page { Chat, Results }
 
@@ -30,15 +31,15 @@ Item {
     clip: true
 
     Behavior on unrolled {
-        NumberAnimation { duration: 800; easing.type: Easing.InOutCubic }
+        NumberAnimation { duration: 320; easing.type: Easing.InOutCubic }
     }
 
     Rectangle {
         width: parent.width
         height: root.fullHeight
-        color: Theme.panel
+        color: root.panelColor
 
-        // Clicks and the wheel must not reach the part view underneath.
+        // Clicks and wheel events must not pass through to the 3D viewport underneath.
         MouseArea {
             anchors.fill: parent
             acceptedButtons: Qt.AllButtons
@@ -50,132 +51,181 @@ Item {
             id: edge
             width: parent.width
             height: 1
-            color: Theme.line
+            color: Theme.lineStrong
         }
 
         Item {
             id: header
             anchors.top: edge.bottom
             width: parent.width
-            height: 36
+            height: 42
 
-            Row {
-                id: tabs
-                x: 10
+            // Segmented pill tab switcher
+            Rectangle {
+                id: tabTrack
+                x: 12
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 4
+                radius: Theme.radiusMedium
+                color: Theme.strip
+                border.width: 1
+                border.color: Theme.line
+                implicitWidth: tabs.implicitWidth + 6
+                implicitHeight: tabs.implicitHeight + 6
 
-                Repeater {
-                    model: [qsTr("Conversation"), qsTr("Run results")]
+                Row {
+                    id: tabs
+                    anchors.centerIn: parent
+                    spacing: 2
 
-                    AbstractButton {
-                        id: tab
+                    Repeater {
+                        model: [qsTr("Conversation"), qsTr("Run results")]
 
-                        required property int index
-                        required property string modelData
-                        readonly property bool current: root.page === index
-                        readonly property bool depressed: down && enabled
+                        AbstractButton {
+                            id: tab
 
-                        text: modelData
-                        leftPadding: 11
-                        rightPadding: 11
-                        topPadding: depressed ? 6 : 4
-                        bottomPadding: depressed ? 4 : 6
-                        onClicked: root.page = index
+                            required property int index
+                            required property string modelData
+                            readonly property bool current: root.page === index
 
-                        contentItem: Text {
-                            text: tab.text
-                            color: tab.current ? Theme.highlightedText : Theme.dim
-                            font.pixelSize: Theme.normal
-                            font.bold: tab.current
-                        }
-                        background: Item {
-                            ButtonChrome {
-                                anchors.fill: parent
-                                visible: tab.current
-                                active: true
-                                hovered: tab.hovered
-                                pressed: tab.down
-                                focused: tab.visualFocus
-                                radius: 5
+                            text: modelData
+                            leftPadding: 12
+                            rightPadding: 12
+                            topPadding: 4
+                            bottomPadding: 4
+                            hoverEnabled: true
+                            onClicked: root.page = index
+
+                            contentItem: Text {
+                                text: tab.text
+                                color: tab.current ? Theme.text : (tab.hovered ? Theme.text : Theme.dim)
+                                font.pixelSize: Theme.small
+                                font.weight: tab.current ? Font.DemiBold : Font.Medium
                             }
-                            Rectangle {
-                                anchors.fill: parent
-                                visible: !tab.current && (tab.hovered || tab.visualFocus)
-                                radius: 5
-                                color: Theme.strip
+
+                            background: Rectangle {
+                                radius: Theme.radiusSmall
+                                color: tab.current ? Theme.surface
+                                     : (tab.hovered || tab.visualFocus) ? Theme.hover : "transparent"
+                                border.width: tab.visualFocus ? 1.5 : (tab.current ? 1 : 0)
+                                border.color: tab.visualFocus ? Theme.accent : Theme.lineStrong
+                                Behavior on color { ColorAnimation { duration: 100 } }
                             }
                         }
                     }
                 }
             }
+
             ArrowButton {
                 anchors.centerIn: parent
                 pointsDown: true
                 text: qsTr("Hide output")
                 onClicked: root.open = false
             }
-            Text {
+
+            // Active model chip
+            Rectangle {
+                visible: root.settings.llmState === SettingsViewModel.Ready && root.settings.modelName !== ""
                 anchors.right: actions.left
-                anchors.rightMargin: 8
+                anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                width: Math.max(0, parent.width / 2 - actions.width - 60)
-                horizontalAlignment: Text.AlignRight
-                elide: Text.ElideMiddle
-                color: Theme.dim
-                font.pixelSize: Theme.small
-                text: root.settings.llmState === SettingsViewModel.Ready ? root.settings.modelName : ""
+                radius: Theme.radiusPill
+                color: Theme.strip
+                border.width: 1
+                border.color: Theme.line
+                implicitWidth: Math.min(modelChipText.implicitWidth + 16, Math.max(0, parent.width / 2 - actions.width - 70))
+                implicitHeight: 24
+
+                Text {
+                    id: modelChipText
+                    anchors.centerIn: parent
+                    width: parent.width - 14
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideMiddle
+                    color: Theme.dim
+                    font.pixelSize: Theme.micro
+                    font.weight: Font.Medium
+                    text: root.settings.modelName
+                }
             }
+
             Row {
                 id: actions
                 anchors.right: parent.right
-                anchors.rightMargin: 10
+                anchors.rightMargin: 12
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 8
 
-                Row {
+                // Compact grouped font-size stepper
+                Rectangle {
                     visible: root.page === OutputDrawer.Chat
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 4
+                    radius: Theme.radiusSmall
+                    color: Theme.strip
+                    border.width: 1
+                    border.color: Theme.line
+                    implicitWidth: fontRow.implicitWidth + 4
+                    implicitHeight: 28
 
-                    PushButton {
-                        width: 34
-                        leftPadding: 4
-                        rightPadding: 4
-                        text: qsTr("A-")
-                        enabled: root.settings.chatFontSize > 11
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                        ToolTip.text: qsTr("Smaller conversation text (Ctrl+Wheel)")
-                        onClicked: root.settings.adjustChatFontSize(-1)
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        width: 32
-                        horizontalAlignment: Text.AlignHCenter
-                        color: Theme.dim
-                        font.pixelSize: Theme.small
-                        text: root.settings.chatFontSize + "px"
-                    }
-                    PushButton {
-                        width: 34
-                        leftPadding: 4
-                        rightPadding: 4
-                        text: qsTr("A+")
-                        enabled: root.settings.chatFontSize < 24
-                        ToolTip.visible: hovered
-                        ToolTip.delay: 500
-                        ToolTip.text: qsTr("Larger conversation text (Ctrl+Wheel)")
-                        onClicked: root.settings.adjustChatFontSize(1)
+                    Row {
+                        id: fontRow
+                        anchors.centerIn: parent
+                        spacing: 2
+
+                        PushButton {
+                            compact: true
+                            subtle: true
+                            implicitWidth: 30
+                            implicitHeight: 24
+                            leftPadding: 4
+                            rightPadding: 4
+                            text: qsTr("A-")
+                            enabled: root.settings.chatFontSize > 11
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            ToolTip.text: qsTr("Smaller conversation text (Ctrl+Wheel)")
+                            onClicked: root.settings.adjustChatFontSize(-1)
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 32
+                            horizontalAlignment: Text.AlignHCenter
+                            color: Theme.dim
+                            font.family: Theme.monoFamily
+                            font.pixelSize: Theme.micro
+                            text: root.settings.chatFontSize + "px"
+                        }
+                        PushButton {
+                            compact: true
+                            subtle: true
+                            implicitWidth: 30
+                            implicitHeight: 24
+                            leftPadding: 4
+                            rightPadding: 4
+                            text: qsTr("A+")
+                            enabled: root.settings.chatFontSize < 24
+                            ToolTip.visible: hovered
+                            ToolTip.delay: 500
+                            ToolTip.text: qsTr("Larger conversation text (Ctrl+Wheel)")
+                            onClicked: root.settings.adjustChatFontSize(1)
+                        }
                     }
                 }
+
                 PushButton {
                     id: newChat
+                    compact: true
                     anchors.verticalCenter: parent.verticalCenter
                     text: qsTr("New chat")
                     enabled: conversation.count > 0
                     onClicked: root.chat.clear()
                 }
+            }
+
+            Rectangle {
+                anchors.bottom: parent.bottom
+                width: parent.width
+                height: 1
+                color: Theme.line
             }
         }
 
@@ -187,7 +237,10 @@ Item {
             Conversation {
                 id: conversation
                 anchors.fill: parent
-                anchors.margins: 10
+                anchors.leftMargin: 16
+                anchors.rightMargin: 16
+                anchors.topMargin: 12
+                anchors.bottomMargin: 12
                 visible: root.page === OutputDrawer.Chat
                 chat: root.chat
                 ready: root.settings.llmState === SettingsViewModel.Ready

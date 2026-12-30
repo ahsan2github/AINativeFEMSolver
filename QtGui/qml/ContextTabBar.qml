@@ -2,22 +2,22 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// The commands of the current menu, in groups separated by a thin divider. Wraps to a second row in a narrow window.
+// Structured command ribbon: commands grouped under subtle uppercase category captions, wrapping cleanly on narrow windows.
 Rectangle {
     id: root
 
     required property CommandsViewModel commands
 
     visible: commands.menuOpen
-    implicitHeight: visible ? flow.implicitHeight + 12 : 0
+    implicitHeight: visible ? flow.implicitHeight + 16 : 0
     color: Theme.strip
 
     Flow {
         id: flow
-        x: 8
-        y: 6
-        width: parent.width - 16
-        spacing: 15
+        x: 12
+        y: 8
+        width: parent.width - 24
+        spacing: 16
 
         Repeater {
             model: root.commands.groups
@@ -27,63 +27,93 @@ Rectangle {
 
                 required property int index
                 required property var modelData
+                readonly property string groupLabel: group.modelData.label ?? ""
 
-                implicitWidth: buttons.implicitWidth
-                implicitHeight: buttons.implicitHeight
+                implicitWidth: Math.max(buttons.implicitWidth, groupCaption.visible ? groupCaption.implicitWidth : 0)
+                implicitHeight: groupCol.implicitHeight
 
                 Rectangle {
                     visible: group.index > 0 && group.x > 0
                     x: -8
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.top: parent.top
+                    anchors.bottom: parent.bottom
+                    anchors.topMargin: 2
+                    anchors.bottomMargin: 2
                     width: 1
-                    height: Math.max(14, parent.height - 8)
                     color: Theme.line
                 }
 
-                Row {
-                    id: buttons
+                Column {
+                    id: groupCol
                     spacing: 4
 
-                    Repeater {
-                        model: group.modelData.commands
+                    Text {
+                        id: groupCaption
+                        visible: group.groupLabel !== ""
+                        text: group.groupLabel.toUpperCase()
+                        color: Theme.dim
+                        font.pixelSize: 10
+                        font.weight: Font.DemiBold
+                        font.letterSpacing: 0.7
+                        leftPadding: 2
+                    }
 
-                        AbstractButton {
-                            id: tab
+                    Row {
+                        id: buttons
+                        spacing: 5
 
-                            required property int index
-                            required property var modelData
-                            readonly property bool current: root.commands.currentCommand === text
-                            readonly property bool depressed: down && enabled
+                        Repeater {
+                            model: group.modelData.commands
 
-                            enabled: !modelData.planned
-                            text: modelData.label
-                            leftPadding: 12
-                            rightPadding: 12
-                            topPadding: depressed ? 8 : 6
-                            bottomPadding: depressed ? 6 : 8
-                            ToolTip.visible: hovered && (modelData.tooltip ?? "") !== ""
-                            ToolTip.delay: 400
-                            ToolTip.text: modelData.tooltip ?? ""
-                            onClicked: root.commands.selectCommand(group.index, index)
+                            AbstractButton {
+                                id: tab
 
-                            contentItem: Text {
-                                text: tab.text
-                                color: !tab.enabled ? Theme.disabled : tab.current ? Theme.highlightedText : Theme.text
-                                font.pixelSize: Theme.normal
-                                font.bold: tab.current
-                            }
-                            background: ButtonChrome {
-                                active: tab.current
-                                hovered: tab.hovered
-                                pressed: tab.down
-                                focused: tab.visualFocus
-                                enabledState: tab.enabled
-                                radius: 5
+                                required property int index
+                                required property var modelData
+                                readonly property bool current: root.commands.currentCommand === text
+
+                                enabled: !modelData.planned
+                                text: modelData.label
+                                leftPadding: 11
+                                rightPadding: 11
+                                topPadding: 5
+                                bottomPadding: 5
+                                hoverEnabled: true
+                                ToolTip.visible: hovered && (modelData.tooltip ?? "") !== ""
+                                ToolTip.delay: 400
+                                ToolTip.text: modelData.tooltip ?? ""
+                                onClicked: root.commands.selectCommand(group.index, index)
+
+                                contentItem: Text {
+                                    text: tab.text
+                                    color: !tab.enabled ? Theme.disabled
+                                         : tab.current ? Theme.highlightedText
+                                         : Theme.text
+                                    font.pixelSize: Theme.small
+                                    font.weight: tab.current ? Font.DemiBold : Font.Medium
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+
+                                background: ButtonChrome {
+                                    active: tab.current
+                                    hovered: tab.hovered
+                                    pressed: tab.down
+                                    focused: tab.visualFocus
+                                    enabledState: tab.enabled
+                                    radius: Theme.radiusSmall
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    Rectangle {
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
     }
 }

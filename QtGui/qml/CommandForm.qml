@@ -8,30 +8,46 @@ ColumnLayout {
     id: root
 
     required property CommandsViewModel commands
+    property bool showHeader: true
 
     spacing: 0
 
-    RowLayout {
+    // Panel header
+    Rectangle {
+        visible: root.showHeader
         Layout.fillWidth: true
-        Layout.maximumWidth: 740
-        Layout.leftMargin: 20
-        Layout.rightMargin: 20
-        Layout.topMargin: 14
-        spacing: 12
+        implicitHeight: 54
+        color: Theme.panel
 
-        Text {
-            Layout.fillWidth: true
-            text: root.commands.currentCommand
-            color: Theme.text
-            font.pixelSize: Theme.heading
-            font.bold: true
+        RowLayout {
+            anchors.fill: parent
+            anchors.leftMargin: 20
+            anchors.rightMargin: 48
+            spacing: 12
+
+            Text {
+                Layout.fillWidth: true
+                text: root.commands.currentCommand
+                color: Theme.text
+                font.pixelSize: Theme.heading
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+            }
+            PushButton {
+                Layout.preferredWidth: 100
+                text: root.commands.cancellable ? qsTr("Cancel") : root.commands.busy ? qsTr("Working...") : qsTr("Apply")
+                enabled: root.commands.cancellable || !root.commands.busy
+                highlighted: !root.commands.busy
+                danger: root.commands.cancellable
+                onClicked: root.commands.cancellable ? root.commands.cancel() : root.commands.run()
+            }
         }
-        PushButton {
-            Layout.preferredWidth: 110
-            text: root.commands.cancellable ? qsTr("Cancel") : root.commands.busy ? qsTr("Working...") : qsTr("Run")
-            enabled: root.commands.cancellable || !root.commands.busy
-            highlighted: !root.commands.busy
-            onClicked: root.commands.cancellable ? root.commands.cancel() : root.commands.run()
+
+        Rectangle {
+            anchors.bottom: parent.bottom
+            width: parent.width
+            height: 1
+            color: Theme.line
         }
     }
 
@@ -39,21 +55,31 @@ ColumnLayout {
         id: scroll
         Layout.fillWidth: true
         Layout.fillHeight: true
-        Layout.topMargin: 10
         contentWidth: availableWidth
         clip: true
+        ScrollBar.horizontal.policy: ScrollBar.AlwaysOff
+        ScrollBar.vertical: OutputScrollBar {
+            x: scroll.width - width
+            y: 0
+            height: scroll.height
+        }
 
         ColumnLayout {
             x: 20
+            y: 16
             width: Math.min(scroll.availableWidth - 40, 720)
-            spacing: 12
+            spacing: 14
 
             Text {
                 Layout.fillWidth: true
+                visible: text !== ""
                 text: root.commands.description
                 color: Theme.dim
+                font.pixelSize: Theme.small
+                lineHeight: 1.35
                 wrapMode: Text.WordWrap
             }
+
             Repeater {
                 model: root.commands.fields
 
@@ -62,7 +88,7 @@ ColumnLayout {
                     commands: root.commands
                 }
             }
-            Item { implicitHeight: 8 }
+            Item { implicitHeight: 24 }
         }
     }
 }

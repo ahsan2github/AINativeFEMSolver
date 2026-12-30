@@ -1,3 +1,4 @@
+#include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
@@ -23,6 +24,10 @@ int main(int argc, char *argv[])
     // A file, not the registry: if it cannot be written, the settings still work until the program ends.
     QSettings::setDefaultFormat(QSettings::IniFormat);
     QQuickStyle::setStyle("Fusion");
+    QFont uiFont(QStringLiteral("Segoe UI"));
+    uiFont.setPixelSize(13);
+    uiFont.setStyleStrategy(QFont::PreferAntialias);
+    QGuiApplication::setFont(uiFont);
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);     // OCCT draws the part with OpenGL
 
     std::optional<DebugLog> log;            // only with --debug
