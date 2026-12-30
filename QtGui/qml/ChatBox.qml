@@ -133,7 +133,7 @@ Rectangle {
         RowLayout {
             visible: !root.ready
             spacing: 8
-            Button {
+            PushButton {
                 text: root.settings.llmState === SettingsViewModel.Starting ? qsTr("Loading...")
                     : root.settings.modelPath !== "" ? qsTr("Load ") + root.settings.modelName : qsTr("Choose a model")
                 highlighted: true
@@ -170,7 +170,7 @@ Rectangle {
                     }
                 }
             }
-            Button {
+            PushButton {
                 Layout.alignment: Qt.AlignBottom
                 text: root.chat.running ? qsTr("Stop") : qsTr("Send")
                 highlighted: !root.chat.running

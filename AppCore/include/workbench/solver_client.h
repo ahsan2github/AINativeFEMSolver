@@ -64,10 +64,14 @@ public:
   double progress() const { return m_progress; }                          // 0 to 1; negative: unknown
 
   const Json& model() const { return m_model; }                          // the describe_model result; null without a model
+  const Json& pendingSurfaces() const { return m_pendingSurfaces; }      // CAD surfaces named before meshing
+  const std::string& resultsFolder() const { return m_resultsFolder; }   // temporary folder of the latest analysis results
   const std::string& modelMessage() const { return m_modelMessage; }     // what to do next while there is no model
   // The shape of the current model for a 3D view, in mm: a .brep or .obj file, valid until the next change.
   // Empty: there is nothing to show; geometryMessage() may say why.
+  // When a CAD part has been meshed, meshFile() holds its outer surface as .obj in mm to overlay on top.
   const std::string& geometryFile() const { return m_geometryFile; }
+  const std::string& meshFile() const { return m_meshFile; }
   const std::string& geometryMessage() const { return m_geometryMessage; }
   const std::vector<Activity>& activities() const { return m_activities; }
   const std::vector<ToolDefinition>& tools() const { return m_tools; }
@@ -95,7 +99,7 @@ private:
   void finish(Activity activity, const ToolCallback& done);
   void finishChat(const std::string& error);
   void setState(State state, std::string message);
-  void setGeometry(std::string file, std::string message);
+  void setGeometry(std::string file, std::string meshFile, std::string message);
   void setProgress(std::string text, double fraction);
   void busyChanged();
   void later(int milliseconds, std::function<void()> task);    // not if the process was replaced meanwhile
@@ -114,9 +118,11 @@ private:
   std::string m_progressText;
   double m_progress = -1;
   Json m_model;
+  Json m_pendingSurfaces = Json::array();
+  std::string m_resultsFolder;
   std::string m_modelMessage;
   std::vector<ToolDefinition> m_tools;
-  std::string m_geometryFile, m_geometryMessage;
+  std::string m_geometryFile, m_meshFile, m_geometryMessage;
   std::vector<Activity> m_activities;
 
   bool m_chatRunning = false;

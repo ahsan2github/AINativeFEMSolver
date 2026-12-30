@@ -26,7 +26,7 @@ RowLayout {
         placeholderText: root.placeholder
         onEditingFinished: if (text !== root.path) root.pathEdited(text)
     }
-    Button {
+    PushButton {
         text: qsTr("Browse...")
         onClicked: root.folder ? folderDialog.open() : fileDialog.open()
     }

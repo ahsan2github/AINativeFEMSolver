@@ -12,7 +12,7 @@ ApplicationWindow {
     property bool commandHidden: false      // closed with x; the next click on a tab shows it again
 
     function showSettings(tab: int) {
-        window.commands.selectMenu(0);
+        window.commands.selectMenu(1);
         window.commands.selectCommand(0, tab);
     }
 
@@ -31,6 +31,7 @@ ApplicationWindow {
             commands: window.commands
         }
         ContextTabBar {
+            objectName: "contextTabBar"
             width: parent.width
             commands: window.commands
         }
@@ -66,6 +67,7 @@ ApplicationWindow {
                     switch (window.commands.page) {
                     case "llm": return llmPage;
                     case "solver": return solverPage;
+                    case "define_surface": return defineSurfacePage;
                     case "form": return formPage;
                     default: return null;
                     }
@@ -123,6 +125,10 @@ ApplicationWindow {
     Component {
         id: formPage
         CommandForm { commands: window.commands }
+    }
+    Component {
+        id: defineSurfacePage
+        DefineSurface { commands: window.commands; geometry: window.geometry }
     }
     Component {
         id: llmPage

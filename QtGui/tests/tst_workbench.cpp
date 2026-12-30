@@ -37,10 +37,49 @@ static qint64 solverProcessId()
     return found;
 }
 
+// Writes a structured ASCII Gmsh 4.1 Hex8 mesh of a box, for test models without relying on Gmsh.
+static QString writeHexMsh(const QString &path, double lx, double ly, double lz, int nx, int ny, int nz,
+                           const char *solid = "part")
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly | QIODevice::Text))
+        return {};
+    QTextStream out(&file);
+    out.setRealNumberPrecision(12);
+    const int numNodes = (nx + 1) * (ny + 1) * (nz + 1);
+    const int numCells = nx * ny * nz;
+    auto nodeId = [nx, ny](int i, int j, int k) { return (k * (ny + 1) + j) * (nx + 1) + i + 1; };
+    out << "$MeshFormat\n4.1 0 8\n$EndMeshFormat\n"
+        << "$PhysicalNames\n1\n3 1 \"" << solid << "\"\n$EndPhysicalNames\n"
+        << "$Entities\n0 0 0 1\n1 0 0 0 " << lx << ' ' << ly << ' ' << lz << " 1 1 0\n$EndEntities\n"
+        << "$Nodes\n1 " << numNodes << " 1 " << numNodes << "\n3 1 0 " << numNodes << '\n';
+    for (int tag = 1; tag <= numNodes; ++tag)
+        out << tag << '\n';
+    for (int k = 0; k <= nz; ++k)
+        for (int j = 0; j <= ny; ++j)
+            for (int i = 0; i <= nx; ++i)
+                out << (lx * i / nx) << ' ' << (ly * j / ny) << ' ' << (lz * k / nz) << '\n';
+    out << "$EndNodes\n$Elements\n1 " << numCells << " 1 " << numCells << "\n3 1 5 " << numCells << '\n';
+    const int corners[8][3] = {{0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0}, {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1}};
+    int tag = 1;
+    for (int k = 0; k < nz; ++k)
+        for (int j = 0; j < ny; ++j)
+            for (int i = 0; i < nx; ++i) {
+                out << tag++;
+                for (const auto &c : corners)
+                    out << ' ' << nodeId(i + c[0], j + c[1], k + c[2]);
+                out << '\n';
+            }
+    out << "$EndElements\n";
+    file.close();
+    return path;
+}
+
 class TestWorkbench : public QObject
 {
     Q_OBJECT
 
+    QTemporaryDir m_tempDir;
     QtPlatform m_platform;
     workbench::SolverClient m_solver{m_platform};
     workbench::LlamaServer m_llama{m_platform};
@@ -161,14 +200,28 @@ private slots:
 
     void everyMenuShowsItsTabs()
     {
+        auto *tabBar = m_window->findChild<QQuickItem *>("contextTabBar");
+        QVERIFY(tabBar);
+        QVERIFY(!tabBar->isVisible());                  // collapsed until a top-level menu is clicked
+
         const std::pair<const char *, const char *> expected[] = {
-            {"Settings", "Language Model"}, {"Meshing", "Generate Mesh"}, {"Thermal Analysis", "Transient"},
-            {"Structural Analysis", "Supports"}, {"Distortion Compensation", "Compensate"}, {"Geometry", "Check Geometry"}};
+            {"File", "Result Directory"}, {"Settings", "Language Model"}, {"Meshing", "Generate Mesh"},
+            {"Thermal Analysis", "Transient"}, {"Structural Analysis", "Supports"},
+            {"Distortion Compensation", "Compensate"}, {"Geometry", "Check Geometry"}};
         for (const auto &[menu, tab] : expected) {
             QVERIFY(click(menu));
+            QVERIFY(tabBar->isVisible());
             QVERIFY2(find(m_window->contentItem(), "text", tab), tab);
             picture(QString("menu_%1").arg(QString(menu).section(' ', 0, 0).toLower()));
         }
+
+        // Clicking the active menu again hides the child tab bar; clicking it once more brings it back.
+        QVERIFY(click("Geometry"));
+        QVERIFY(!tabBar->isVisible());
+        QVERIFY(!find(m_window->contentItem(), "text", "Check Geometry"));
+        QVERIFY(click("Geometry"));
+        QVERIFY(tabBar->isVisible());
+        QVERIFY(find(m_window->contentItem(), "text", "Check Geometry"));
     }
 
     void outputUnrollsAndCollapses()
@@ -195,20 +248,49 @@ private slots:
         picture("output_collapsed");
     }
 
+    QString sampleStepFile()
+    {
+        const QString repoStep = m_settings->solverRoot() + "/ThermalSolver/tests/python/data/welded-bracket.step";
+        if (QFile::exists(repoStep))
+            return repoStep;
+        const QString generated = m_tempDir.filePath("plate.step");
+        if (QFile::exists(generated))
+            return generated;
+        const auto spec = workbench::solverServer(m_settings->solverRoot().toStdString(), m_settings->python().toStdString());
+        const QString script =
+            "import gmsh, sys\n"
+            "gmsh.initialize(readConfigFiles=False)\n"
+            "gmsh.option.setNumber('General.Terminal', 0)\n"
+            "gmsh.option.setString('Geometry.OCCTargetUnit', 'MM')\n"
+            "plate = gmsh.model.occ.addBox(0, 0, 0, 20, 10, 3)\n"
+            "hole = gmsh.model.occ.addCylinder(14, 5, -1, 0, 0, 5, 2.5)\n"
+            "gmsh.model.occ.cut([(3, plate)], [(3, hole)])\n"
+            "gmsh.model.occ.synchronize()\n"
+            "gmsh.write(sys.argv[1])\n"
+            "gmsh.finalize()\n";
+        QProcess proc;
+        proc.start(QString::fromStdString(spec.m_program), {"-c", script, generated});
+        if (!proc.waitForFinished(30000) || proc.exitCode() != 0)
+            return {};
+        return generated;
+    }
+
     void steadyBarWithButtons()
     {
-        QVERIFY(click("Geometry"));
-        QVERIFY(click("Voxel Block"));
-        QVERIFY(type("Size", "0.1, 0.01"));
+        const QString barMesh = writeHexMsh(m_tempDir.filePath("bar.msh"), 0.1, 0.01, 0.01, 20, 2, 2, "bar");
+        QVERIFY(!barMesh.isEmpty());
+        QVERIFY(click("Meshing"));
+        QVERIFY(click("Load Mesh"));
+        QVERIFY(type("Scale", "abc"));
         QVERIFY(click("Run"));
-        QCOMPARE(m_commands->errors().size(), 2);       // two numbers instead of three, and no voxel size
+        QCOMPARE(m_commands->errors().size(), 2);       // missing path and invalid scale
         picture("form_errors");
-        QVERIFY(type("Size", "0.1, 0.01, 0.01"));
-        QVERIFY(type("Voxel size", "0.005"));
+        m_commands->setValue("path", barMesh);
+        QVERIFY(type("Scale", "1"));
         QVERIFY(click("Run"));
         QVERIFY(finished(1));
-        QCOMPARE(result("Voxels"), "20, 2, 2");
-        QVERIFY(click("Check Geometry"));
+        QCOMPARE(result("Elements"), "80");
+        QVERIFY(click("Check Mesh"));
         QVERIFY(finished(2));
         picture("check_geometry");
 
@@ -239,6 +321,11 @@ private slots:
         QVERIFY(click("Run"));
         QVERIFY(finished(6));
         QCOMPARE(result("Converged"), "yes");
+        const QString resultsFolder = result("Results folder");
+        QVERIFY2(!resultsFolder.isEmpty() && QDir(resultsFolder).exists(), qPrintable(resultsFolder));
+        QCOMPARE(m_commands->resultsFolder(), resultsFolder);
+        QVERIFY(QFile::exists(resultsFolder + "/results.pvd"));
+        QVERIFY(QFile::exists(resultsFolder + "/results_0000.vtu"));
         QVERIFY(click("Heat Flow"));
         QTRY_VERIFY(input(m_window->contentItem(), "Surface"));
         m_commands->setValue("surface", "left");
@@ -273,28 +360,22 @@ private slots:
     {
         auto *view = m_window->findChild<QQuickItem *>("partViewItem");
         QVERIFY(view);
-        QTRY_VERIFY(m_geometry->file().endsWith(".obj"));           // the voxel bar of the test before
+        QTRY_VERIFY(m_geometry->file().endsWith(".obj"));           // the loaded bar mesh of the test before
         QTRY_VERIFY(drawn(m_window->grabWindow()) > 0.02);
-        picture("view_voxels");
+        picture("view_mesh");
 
         QVERIFY(click("Geometry"));
-        const auto run = [&](const char *tool, const char *arguments) {
-            const int before = int(m_commands->activities().size());
-            m_solver.run(tool, workbench::Json::parse(arguments));
-            return finished(before + 1) && m_commands->activities().constFirst().toMap().value("ok").toBool();
-        };
-        QVERIFY(run("create_part", "{}"));
-        QTRY_VERIFY(m_geometry->file().isEmpty());
-        QVERIFY(run("add_box", R"({"name":"plate","min":[0,0,0],"max":[0.02,0.01,0.003]})"));
+        const QString stepPath = sampleStepFile();
+        QVERIFY2(!stepPath.isEmpty(), "could not find or generate a sample STEP file");
+        const int activityCount = int(m_commands->activities().size());
+        m_solver.run("import_cad", workbench::Json{{"path", stepPath.toStdString()}});
+        QVERIFY(finished(activityCount + 1) && m_commands->activities().constFirst().toMap().value("ok").toBool());
         QTRY_VERIFY2_WITH_TIMEOUT(m_geometry->file().endsWith(".brep"), qPrintable(m_geometry->message()), 20000);
-        const QString plate = m_geometry->file();
-        QVERIFY(run("subtract_cylinder", R"({"name":"hole","center":[0.014,0.005,0],"axis":"z","radius":0.0025})"));
-        QTRY_VERIFY_WITH_TIMEOUT(m_geometry->file() != plate, 20000);
         QCOMPARE(m_geometry->message(), QString());
         QTest::qWait(500);
         QCOMPARE(view->property("error").toString(), QString());
         const QImage before = m_window->grabWindow();
-        QVERIFY(drawn(before) > 0.1);
+        QVERIFY(drawn(before) > 0.05);
         picture("view_part");
 
         const QPoint from = view->mapToScene({view->width() / 2, view->height() / 2}).toPoint();
@@ -317,19 +398,101 @@ private slots:
         QTRY_VERIFY(!drawer->isVisible());
         QVERIFY(click("Reset view"));
         picture("view_reset");
+
+        // Visual CAD face picking before meshing, mesh overlay after meshing, and face picking after meshing.
+        QVERIFY(m_geometry->hasCadFaces());
+        QVERIFY(m_geometry->meshFile().isEmpty());
+        QVERIFY(click("Define Surface"));
+        auto pickAnyFace = [&]() -> bool {
+            const QPointF offsets[] = {{0.5, 0.5}, {0.45, 0.55}, {0.55, 0.55}, {0.5, 0.65}, {0.4, 0.6}};
+            for (const QPointF &offset : offsets) {
+                const QPoint pos = view->mapToScene({view->width() * offset.x(), view->height() * offset.y()}).toPoint();
+                QTest::mouseClick(m_window, Qt::LeftButton, {}, pos);
+                if (QTest::qWaitFor([&] { return !m_geometry->selectedFaces().isEmpty(); }, 1000))
+                    return true;
+            }
+            return false;
+        };
+        QVERIFY2(pickAnyFace(), "clicking the CAD part did not select a face");
+        QVERIFY(type("Surface name", "picked_before"));
+        const int beforeDefine = int(m_commands->activities().size());
+        QVERIFY(click("Run"));
+        QVERIFY(finished(beforeDefine + 1));
+        QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
+        QTRY_VERIFY(m_geometry->selectedFaces().isEmpty());
+        // The Defined surfaces table immediately lists the pending CAD surface before meshing.
+        auto hasListedSurface = [&](const QString &name) {
+            for (const QVariant &entry : m_commands->definedSurfaces())
+                if (entry.toMap().value("name").toString() == name)
+                    return true;
+            return false;
+        };
+        QTRY_VERIFY(hasListedSurface("picked_before"));
+        auto *table = m_window->findChild<QQuickItem *>("definedSurfacesTable");
+        QVERIFY(table && table->isVisible());
+        picture("define_surface_pending");
+
+        // Generate a mesh: CAD .brep stays active and the surface mesh .obj is overlaid on top.
+        QVERIFY(click("Meshing"));
+        QVERIFY(click("Generate Mesh"));
+        QCOMPARE(m_commands->value("quadratic"), QString("true"));
+        QVERIFY(click("Off"));
+        QCOMPARE(m_commands->value("quadratic"), QString("false"));
+        QVERIFY(click("On"));
+        QCOMPARE(m_commands->value("quadratic"), QString("true"));
+        QVERIFY(type("Element size", "0.012"));
+        const int beforeMesh = int(m_commands->activities().size());
+        QVERIFY(click("Run"));
+        QVERIFY(finished(beforeMesh + 1));
+        QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
+        QTRY_VERIFY2_WITH_TIMEOUT(m_geometry->meshFile().endsWith(".obj"), qPrintable(m_geometry->message()), 20000);
+        QVERIFY(m_geometry->file().endsWith(".brep"));
+        QTest::qWait(400);
+        const QImage withOverlay = m_window->grabWindow();
+        picture("view_mesh_overlay");
+        QVERIFY(click("Show mesh"));
+        QTest::qWait(400);
+        QVERIFY(m_window->grabWindow() != withOverlay);
+        QVERIFY(click("Show mesh"));
+        QTest::qWait(200);
+
+        auto hasSurface = [&](const char *name) {
+            for (const auto &surface : m_solver.model().value("surfaces", workbench::Json::array()))
+                if (surface.value("name", std::string()) == name)
+                    return true;
+            return false;
+        };
+        QVERIFY(hasSurface("picked_before"));
+
+        // Pick another face after meshing and name it immediately.
+        QVERIFY(click("Define Surface"));
+        QVERIFY2(pickAnyFace(), "clicking the meshed CAD part did not select a face");
+        QVERIFY(type("Surface name", "picked_after"));
+        const int beforePost = int(m_commands->activities().size());
+        QVERIFY(click("Run"));
+        QVERIFY(finished(beforePost + 1));
+        QVERIFY2(m_commands->activities().constFirst().toMap().value("ok").toBool(), qPrintable(result("Error")));
+        QVERIFY(hasSurface("picked_after"));
+        QTRY_VERIFY(hasListedSurface("picked_after"));
+        QVERIFY(hasListedSurface("picked_before"));
+        QVERIFY(hasListedSurface("exterior"));
+        picture("define_surface_table");
+
         QVERIFY(click("Thermal Analysis"));
     }
 
     // The three things that must never go wrong for the user: a solve can be watched and cancelled, and it can crash.
     void solveShowsProgressAndCanBeCancelled()
     {
-        const auto run = [&](const char *tool, const char *arguments) {
+        const QString blockMesh = writeHexMsh(m_tempDir.filePath("block.msh"), 0.05, 0.05, 0.05, 10, 10, 10, "block");
+        QVERIFY(!blockMesh.isEmpty());
+        const auto run = [&](const char *tool, const workbench::Json &arguments) {
             const int before = int(m_commands->activities().size());
-            m_solver.run(tool, workbench::Json::parse(arguments));
+            m_solver.run(tool, arguments);
             return finished(before + 1) && m_commands->activities().constFirst().toMap().value("ok").toBool();
         };
-        QVERIFY(run("create_voxel_grid", R"({"size":[0.05,0.05,0.05],"voxel_size":0.005})"));
-        QVERIFY(run("set_material", R"({"name":"steel","conductivity":50,"density":7900,"specific_heat":480})"));
+        QVERIFY(run("load_mesh", workbench::Json{{"path", blockMesh.toStdString()}}));
+        QVERIFY(run("set_material", workbench::Json::parse(R"({"name":"steel","conductivity":50,"density":7900,"specific_heat":480})")));
         QVERIFY(click("Transient"));
         QVERIFY(type("End time", "90000"));
         QVERIFY(type("Time step", "1"));
@@ -468,10 +631,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(m_settings->llmState() == State::Ready || m_settings->llmState() == State::Failed, 300000);
         QVERIFY2(m_settings->llmState() == State::Ready, qPrintable(m_settings->llmMessage()));
 
+        const QString chatMesh = writeHexMsh(m_tempDir.filePath("chat_bar.msh"), 0.2, 0.02, 0.02, 20, 2, 2, "bar");
         QFile file(qEnvironmentVariable("FEM3D_TEST_PROMPT"));
         const QString prompt = !file.fileName().isEmpty() && file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).simplified()
-            : QStringLiteral("Start a new model: a copper-like bar 200 x 20 x 20 mm, k = 400 W/(m K), voxel size 5 mm. The left end is at "
-                             "100 degC and the right end at 0 degC. How much heat flows into the left end?");
+            : QString("Load the mesh file %1 (a copper-like bar 200 x 20 x 20 mm), k = 400 W/(m K). The left end is at "
+                      "100 degC and the right end at 0 degC. How much heat flows into the left end?").arg(chatMesh);
         QVERIFY(type("Message to the assistant", prompt));
         QVERIFY(click("Send"));
         QVERIFY(m_chat->running());

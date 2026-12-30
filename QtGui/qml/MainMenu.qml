@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// The top menu bar. A click shows the tabs of that menu below it.
+// The top menu bar. Clicking a menu toggles its child tab bar below it.
 Rectangle {
     id: root
 
@@ -23,13 +23,13 @@ Rectangle {
 
                 required property int index
                 required property string modelData
-                readonly property bool current: root.commands.currentMenu === index
+                readonly property bool current: root.commands.menuOpen && root.commands.currentMenu === index
 
                 height: parent.height
                 leftPadding: 14
                 rightPadding: 14
                 text: modelData
-                onClicked: root.commands.selectMenu(index)
+                onClicked: root.commands.toggleMenu(index)
 
                 contentItem: Text {
                     text: button.text
@@ -49,5 +49,13 @@ Rectangle {
                 }
             }
         }
+    }
+
+    Rectangle {
+        visible: !root.commands.menuOpen
+        anchors.bottom: parent.bottom
+        width: parent.width
+        height: 1
+        color: Theme.line
     }
 }

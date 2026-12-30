@@ -10,9 +10,8 @@ using namespace fem3d;
 using namespace fem3d::test;
 
 TEST(Steady, PatchTestReproducesLinearField) {
-  VoxelGrid grid(3, 3, 3, Vec3(0.5, 0.4, 0.3));
   Problem problem;
-  problem.m_mesh = grid.buildMesh();
+  problem.m_mesh = boxMesh(3, 3, 3, 0.5, 0.4, 0.3);
   problem.m_materials = {makeMaterial("m", constant(2.0))};
   problem.addHeatKernels();
   auto exact = [](const Vec3& x, Real) { return 1 + 2 * x[0] + 3 * x[1] + 4 * x[2]; };
@@ -104,10 +103,9 @@ TEST(Steady, PicardReachesTheSameSolutionWithMoreIterations) {
 }
 
 TEST(Assembly, NewtonTangentMatchesFiniteDifferences) {
-  VoxelGrid grid(2, 2, 2, Vec3(0.1, 0.12, 0.08));
   for (bool lumped : {false, true}) {
     Problem problem;
-    problem.m_mesh = grid.buildMesh();
+    problem.m_mesh = boxMesh(2, 2, 2, 0.1, 0.12, 0.08);
     problem.m_materials = {makeMaterial("steel", std::make_shared<LinearProperty>(10, 2e-3), 7800,
                                 std::make_shared<LinearProperty>(500, 1e-3))};
     problem.addHeatKernels(lumped);

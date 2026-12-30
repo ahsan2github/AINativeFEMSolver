@@ -86,7 +86,7 @@ ScrollView {
             Layout.bottomMargin: 20
             spacing: 12
 
-            Button {
+            PushButton {
                 text: root.active ? qsTr("Unload model") : qsTr("Load model")
                 highlighted: !root.active
                 enabled: root.active || root.settings.modelPath !== ""

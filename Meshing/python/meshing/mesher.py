@@ -28,10 +28,10 @@ class Mesher(ABC):
     A backend must write a Gmsh file, ASCII format 4.1 (https://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format), with
       nodes              in m: the format has no unit, so this is a rule for every mesher,
       elements           linear tetrahedra, hexahedra, prisms or pyramids, or quadratic tetrahedra, in Gmsh node order,
-      physical volumes   one per solid, with the name of the Part operation the elements belong to,
+      physical volumes   one per solid, named from the imported CAD file,
       physical surfaces  (optional) for surfaces only the mesher knows, e.g. faces of a CAD file.
-    Neighbouring elements must share whole faces, also between solids. A backend does not name the surfaces of
-    cuts, find the exterior or check the elements: the solver does that for every mesher.
+    Neighbouring elements must share whole faces, also between solids. A backend does not find the exterior
+    or check the elements: the solver does that for every mesher.
     """
 
     name: str = "mesher"

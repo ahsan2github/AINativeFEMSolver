@@ -18,14 +18,8 @@ using py::arg;
 #define FIELD(S, member, name) .def_readonly(#name, &S::member)
 
 PYBIND11_MODULE(pyfem3d, m) {
-  m.doc() = "3D voxel heat-conduction solver: the Session API behind the LLM tools (SI units)";
+  m.doc() = "3D heat-conduction solver: the Session API behind the LLM tools (SI units)";
 
-  py::class_<GridResult>(m, "GridResult")
-      FIELD(GridResult, m_voxels, voxels) FIELD(GridResult, m_actualSize, actual_size)
-      FIELD(GridResult, m_warnings, warnings);
-  py::class_<CutResult>(m, "CutResult")
-      FIELD(CutResult, m_removedVoxels, removed_voxels) FIELD(CutResult, m_remainingVoxels, remaining_voxels)
-      FIELD(CutResult, m_warnings, warnings);
   py::class_<SolidInfo>(m, "SolidInfo")
       FIELD(SolidInfo, m_name, name) FIELD(SolidInfo, m_elements, elements) FIELD(SolidInfo, m_volume, volume);
   py::class_<MeshResult>(m, "MeshResult")
@@ -48,7 +42,7 @@ PYBIND11_MODULE(pyfem3d, m) {
   py::class_<ModelDescription>(m, "ModelDescription")
       FIELD(ModelDescription, m_boundingBoxMin, bounding_box_min)
       FIELD(ModelDescription, m_boundingBoxMax, bounding_box_max) FIELD(ModelDescription, m_mesh, mesh)
-      FIELD(ModelDescription, m_voxelSize, voxel_size) FIELD(ModelDescription, m_elements, elements)
+      FIELD(ModelDescription, m_elements, elements)
       FIELD(ModelDescription, m_nodes, nodes) FIELD(ModelDescription, m_solids, solids)
       FIELD(ModelDescription, m_materials, materials) FIELD(ModelDescription, m_surfaces, surfaces)
       FIELD(ModelDescription, m_boundaryConditions, boundary_conditions)
@@ -102,20 +96,13 @@ PYBIND11_MODULE(pyfem3d, m) {
              return FacetSet{std::move(name), std::move(facets)};
            }), arg("name"), arg("facets"))
       FIELD(FacetSet, m_name, name) FIELD(FacetSet, m_facets, facets);
-  py::class_<ShapeSurface>(m, "ShapeSurface")
-      .def(py::init([](std::string name, std::string kind, Point first, Point second, int axis, Real radius, Real length) {
-             return ShapeSurface{std::move(name), std::move(kind), first, second, axis, radius, length};
-           }), arg("name"), arg("kind"), arg("a"), arg("b") = Point{}, arg("axis") = 2, arg("radius") = 0.0, arg("length") = 0.0)
-      FIELD(ShapeSurface, m_name, name) FIELD(ShapeSurface, m_kind, kind);
   py::class_<MeshData>(m, "MeshData")
       .def(py::init([](std::string source, std::vector<Point> nodes, std::vector<CellBlock> cells,
-                       std::vector<FacetSet> surfaces, std::vector<ShapeSurface> shapes) {
-             return MeshData{std::move(source), std::move(nodes), std::move(cells), std::move(surfaces), std::move(shapes)};
-           }), arg("source"), arg("nodes"), arg("cells"), arg("surfaces") = std::vector<FacetSet>{},
-           arg("shapes") = std::vector<ShapeSurface>{})
+                       std::vector<FacetSet> surfaces) {
+             return MeshData{std::move(source), std::move(nodes), std::move(cells), std::move(surfaces)};
+           }), arg("source"), arg("nodes"), arg("cells"), arg("surfaces") = std::vector<FacetSet>{})
       .def_readwrite("source", &MeshData::m_source).def_readwrite("nodes", &MeshData::m_nodes)
-      .def_readwrite("cells", &MeshData::m_cells).def_readwrite("surfaces", &MeshData::m_surfaces)
-      .def_readwrite("shapes", &MeshData::m_shapes);
+      .def_readwrite("cells", &MeshData::m_cells).def_readwrite("surfaces", &MeshData::m_surfaces);
   m.def("read_msh", &readMsh, arg("path"), arg("scale") = 1.0);
 
   m.def("has_pardiso", &LinearSolver::hasPardiso);
@@ -123,12 +110,7 @@ PYBIND11_MODULE(pyfem3d, m) {
   const auto none = py::none();
   py::class_<Session>(m, "Session")
       .def(py::init<>())
-      // geometry
-      .def("create_voxel_grid", &Session::create_voxel_grid, arg("size"), arg("voxel_size"), arg("origin") = Point{0, 0, 0})
-      .def("subtract_box", &Session::subtract_box, arg("name"), arg("min"), arg("max"))
-      .def("subtract_cylinder", &Session::subtract_cylinder, arg("name"), arg("center"), arg("axis"), arg("radius"))
-      .def("subtract_sphere", &Session::subtract_sphere, arg("name"), arg("center"), arg("radius"))
-      // a mesh instead of voxels (called by python/part_tools.py, not tools themselves)
+      // geometry from an imported mesh or meshed CAD file (called by python/part_tools.py, not tools themselves)
       .def("set_mesh", &Session::set_mesh, arg("data"), arg("keep_conditions") = false)
       .def("clear_model", &Session::clear_model, arg("next_step"))
       .def("discard_mesh", &Session::discard_mesh, arg("next_step"))
@@ -154,7 +136,7 @@ PYBIND11_MODULE(pyfem3d, m) {
       .def("describe_model", &Session::describe_model)
       .def("define_surface", &Session::define_surface, arg("name"), arg("by"), arg("from_surface") = "exterior",
            arg("min") = none, arg("max") = none, arg("axis") = none, arg("coordinate") = none, arg("direction") = none,
-           arg("angle_tolerance") = 1.0, arg("point") = none, arg("radius") = none)
+           arg("angle_tolerance") = 1.0, arg("point") = none, arg("radius") = none, arg("cad_faces") = none)
       // boundary conditions
       .def("fix_temperature", &Session::fix_temperature, arg("surface"), arg("temperature"))
       .def("add_heat_flux", &Session::add_heat_flux, arg("surface"), arg("flux") = none, arg("power") = none)

@@ -7,17 +7,16 @@ Command tool(std::string label, std::string name, bool picksFile = false) {
   return {std::move(label), CommandKind::Tool, std::move(name), picksFile};
 }
 Command page(std::string label, std::string name) { return {std::move(label), CommandKind::Page, std::move(name), false}; }
+Command action(std::string label, std::string name) { return {std::move(label), CommandKind::Action, std::move(name), false}; }
 Command planned(std::string label) { return {std::move(label), CommandKind::Planned, {}, false}; }
 
 std::vector<Menu> build() {
   return {
+      {"file", "File", "", {{"", {action("Result Directory", "open_results_folder")}}}},
       {"settings", "Settings", "", {{"", {page("Language Model", "llm"), page("Solver Connection", "solver")}}}},
       {"geometry", "Geometry", "",
-       {{"Start", {tool("Voxel Block", "create_voxel_grid"), tool("New Part", "create_part")}},
-        {"Add", {tool("Box", "add_box"), tool("Cylinder", "add_cylinder"), tool("Sphere", "add_sphere"),
-                 tool("Import CAD", "import_cad", true)}},
-        {"Cut", {tool("Cut Box", "subtract_box"), tool("Cut Cylinder", "subtract_cylinder"),
-                 tool("Cut Sphere", "subtract_sphere")}},
+       {{"Import", {tool("Import CAD", "import_cad", true)}},
+        {"Surfaces", {tool("Define Surface", "define_surface")}},
         {"Check", {tool("Check Geometry", "describe_model")}}}},
       {"meshing", "Meshing", "",
        {{"Mesh", {tool("Generate Mesh", "generate_mesh"), tool("Load Mesh", "load_mesh", true)}},

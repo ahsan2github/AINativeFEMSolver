@@ -23,7 +23,7 @@ GridLayout {
     }
     Loader {
         Layout.fillWidth: true
-        sourceComponent: root.modelData.kind === "boolean" ? checkEditor
+        sourceComponent: root.modelData.kind === "boolean" ? radioEditor
                        : root.modelData.kind === "choice" ? choiceEditor
                        : root.modelData.picksFile ? fileEditor : textEditor
     }
@@ -46,11 +46,21 @@ GridLayout {
         }
     }
     Component {
-        id: checkEditor
-        CheckBox {
-            checked: root.commands.value(root.modelData.name) === "true"
-            Accessible.name: root.modelData.label
-            onToggled: root.commands.setValue(root.modelData.name, checked ? "true" : "false")
+        id: radioEditor
+        Row {
+            spacing: 16
+            RadioButton {
+                text: qsTr("On")
+                checked: root.commands.value(root.modelData.name) === "true"
+                Accessible.name: root.modelData.label + " " + text
+                onToggled: if (checked) root.commands.setValue(root.modelData.name, "true")
+            }
+            RadioButton {
+                text: qsTr("Off")
+                checked: root.commands.value(root.modelData.name) !== "true"
+                Accessible.name: root.modelData.label + " " + text
+                onToggled: if (checked) root.commands.setValue(root.modelData.name, "false")
+            }
         }
     }
     Component {

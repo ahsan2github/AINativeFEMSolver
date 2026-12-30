@@ -11,12 +11,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "Meshing" / "python"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from mesh_fixtures import write_hex_msh  # noqa: E402
 from meshing.gmsh_mesher import GmshMesher  # noqa: E402
 
 needs_gmsh = pytest.mark.skipif(not GmshMesher.available(), reason="gmsh is not installed")
-BLOCK = {"size": [0.05, 0.05, 0.05], "voxel_size": 0.005}
 STEEL = {"name": "steel", "conductivity": 50, "density": 7900, "specific_heat": 480}
-PLATE = {"name": "plate", "min": [0, 0, 0], "max": [0.02, 0.01, 0.003]}
+BRACKET_STEP = ROOT / "tests" / "python" / "data" / "welded-bracket.step"
 
 
 class Workbench:
@@ -59,16 +60,21 @@ def bench():
     assert workbench.process.wait(timeout=10) == 0             # closing stdin must end the process
 
 
+@pytest.fixture
+def block_mesh(tmp_path):
+    return write_hex_msh(tmp_path / "block.msh", (0.05, 0.05, 0.05), (10, 10, 10))
+
+
 def test_start_sends_the_tools(bench):
     model = bench.seen[0]
     names = {function["name"] for function in json.loads((ROOT / "schemas" / "api.json").read_text(encoding="utf-8"))["functions"]}
-    assert model["type"] == "model" and model["model"] is None and "create_voxel_grid" in model["message"]
+    assert model["type"] == "model" and model["model"] is None and "import_cad" in model["message"]
     assert {tool["name"] for tool in model["tools"]} == names
 
 
-def test_the_model_arrives_before_the_reply(bench):
+def test_the_model_arrives_before_the_reply(bench, block_mesh):
     bench.seen.clear()
-    assert bench.call("create_voxel_grid", **BLOCK)["ok"]
+    assert bench.call("load_mesh", path=block_mesh)["ok"]
     model = next(message for message in bench.seen if message["type"] == "model")
     assert model["model"]["nodes"] == 11 ** 3
     tool = next(tool for tool in model["tools"] if tool["name"] == "fix_temperature")
@@ -77,31 +83,40 @@ def test_the_model_arrives_before_the_reply(bench):
     assert not reply["ok"] and "Available" in reply["error"]
 
 
-def test_geometry_of_voxels(bench):
-    bench.call("create_voxel_grid", size=[0.1, 0.01, 0.01], voxel_size=0.005)
+def test_geometry_of_loaded_mesh(bench, tmp_path):
+    bar = write_hex_msh(tmp_path / "bar.msh", (0.1, 0.01, 0.01), (20, 2, 2))
+    other = write_hex_msh(tmp_path / "other.msh", (0.05, 0.01, 0.01), (10, 2, 2))
+    bench.call("load_mesh", path=bar)
     lines = Path(bench.wait("geometry")["path"]).read_text().splitlines()
     corners = [float(line.split()[1]) for line in lines if line.startswith("v ")]
     assert min(corners) == 0 and max(corners) == 100                                       # mm
     assert sum(line.startswith("f ") for line in lines) == 2 * (20 * 2 + 20 * 2 + 2 * 2)
     bench.seen.clear()
     bench.call("set_material", **STEEL)
-    bench.call("subtract_box", name="slot", min=[0, 0, 0], max=[0.05, 0.005, 0.01])
+    bench.call("load_mesh", path=other)
     bench.wait("geometry")
     assert sum(message["type"] == "geometry" for message in bench.seen) == 1               # a material does not change the shape
 
 
 @needs_gmsh
-def test_geometry_of_a_part_before_meshing(bench):
-    bench.call("create_part")
-    assert bench.wait("geometry")["path"] is None
-    bench.ask("add_box", **PLATE)
-    bench.ask("subtract_cylinder", name="hole", center=[0.01, 0.005, 0], axis="z", radius=0.002)
-    path = bench.wait("geometry")["path"]
+def test_geometry_of_imported_cad_before_meshing(bench):
+    assert bench.call("import_cad", path=str(BRACKET_STEP))["ok"]
+    first = bench.wait("geometry")
+    path = first["path"]
     assert path.endswith(".brep") and "CASCADE Topology" in Path(path).read_text()[:300]
+    assert first["mesh_path"] is None
+
+    # After generate_mesh, the CAD .brep is kept and a surface mesh .obj is sent for overlay.
+    assert bench.call("generate_mesh", element_size=0.012)["ok"]
+    meshed = bench.wait("geometry")
+    assert meshed["path"] == path
+    assert meshed["mesh_path"] and meshed["mesh_path"].endswith(".obj")
+    lines = Path(meshed["mesh_path"]).read_text().splitlines()
+    assert any(line.startswith("v ") for line in lines) and any(line.startswith("f ") for line in lines)
 
 
-def test_progress_and_cancel_of_a_solve(bench):
-    bench.call("create_voxel_grid", **BLOCK)
+def test_progress_and_cancel_of_a_solve(bench, block_mesh):
+    bench.call("load_mesh", path=block_mesh)
     bench.call("set_material", **STEEL)
     solve = bench.ask("solve_transient", end_time=90000, time_step=1)
     waiting = bench.ask("describe_model")
@@ -116,18 +131,18 @@ def test_progress_and_cancel_of_a_solve(bench):
 
 @needs_gmsh
 def test_cancel_of_a_mesh(bench):
-    bench.call("create_part")
-    bench.call("add_box", **PLATE)
-    mesh = bench.ask("generate_mesh", element_size=0.0003)
+    bench.call("import_cad", path=str(BRACKET_STEP))
+    mesh = bench.ask("generate_mesh", element_size=0.001)
     assert bench.wait("progress")["text"] == "Meshing"
     bench.send("cancel", id=mesh)
     assert bench.wait("reply", 10, id=mesh)["error"] == "cancelled by the user"
-    assert bench.call("generate_mesh", element_size=0.003)["ok"]
+    assert bench.call("generate_mesh", element_size=0.01)["ok"]
 
 
-def test_restore_rebuilds_the_model(bench):
-    calls = [("create_voxel_grid", {"size": [1, 1, 1], "voxel_size": 0.5}), ("set_solver_options", {"method": "picard"}),
-             ("create_voxel_grid", BLOCK), ("set_material", STEEL), ("fix_temperature", {"surface": "left", "temperature": 400}),
+def test_restore_rebuilds_the_model(bench, tmp_path, block_mesh):
+    first = write_hex_msh(tmp_path / "first.msh", (1.0, 1.0, 1.0), (2, 2, 2))
+    calls = [("load_mesh", {"path": first}), ("set_solver_options", {"method": "picard"}),
+             ("load_mesh", {"path": block_mesh}), ("set_material", STEEL), ("fix_temperature", {"surface": "left", "temperature": 400}),
              ("solve_steady", {})]
     bench.seen.clear()
     bench.send("restore", history=[{"role": "user", "content": "x"}],

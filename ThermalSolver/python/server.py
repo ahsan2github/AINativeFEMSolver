@@ -13,7 +13,7 @@ From the workbench                                          What it does
 To the workbench
   ready                                                     once, after the start
   model       tools, model or null, message                 before the reply to the tool that changed the model
-  geometry    path or null, message                         a new file for the 3D view, in mm; valid until the next one
+  geometry    path or null, mesh_path or null, message      files for the 3D view, in mm; valid until the next one
   reply       id, ok, result or error
   progress    text, fraction or null                        of the running tool
   restored    errors
@@ -60,10 +60,11 @@ class Server:
         self._orchestrator = Orchestrator(runner, lambda kind, **data: self._send(kind, chat=self._chat, **data))
         self._folder = Path(tempfile.mkdtemp(prefix="fem3d_view_"))
         self._shapes = 0
+        self._cached_part = None
+        self._cached_shape_path: Path | None = None
         self._shape_wanted = threading.Event()
         self._restoring = False
         self._shape_tools = {function["name"] for function in runner.schema["functions"] if function["group"] == "geometry"}
-        self._shape_tools -= {"generate_mesh"}             # meshing a part does not change its shape
         runner.on_progress = lambda text, fraction: self._send("progress", text=text, fraction=fraction)
         runner.on_change = self._changed
 
@@ -179,15 +180,29 @@ class Server:
     def _write_shape(self) -> None:
         self._shape_wanted.clear()                         # first: a change from now on needs another file
         self._shapes += 1
+        current_part = self._runner.current_part()
         try:
-            path = self._runner.write_geometry(self._folder / f"shape_{self._shapes}")
+            if (current_part is not None and current_part == self._cached_part
+                    and self._cached_shape_path is not None and self._cached_shape_path.is_file()):
+                shape_path = self._cached_shape_path
+            else:
+                shape_path = self._runner.write_geometry(self._folder / f"shape_{self._shapes}")
+                self._cached_part = current_part
+                self._cached_shape_path = shape_path if current_part is not None else None
+            mesh_path = self._runner.write_mesh_surface(self._folder / f"mesh_{self._shapes}")
         except (ValueError, RuntimeError) as error:
             _log.warning("no shape for the 3D view: %s", error)
-            self._send("geometry", path=None, message=str(error))
+            self._cached_part = None
+            self._cached_shape_path = None
+            self._send("geometry", path=None, mesh_path=None, message=str(error))
             return
-        self._send("geometry", path=path.as_posix() if path else None, message="")
+        self._send("geometry",
+                   path=shape_path.as_posix() if shape_path else None,
+                   mesh_path=mesh_path.as_posix() if mesh_path else None,
+                   message="")
+        keep = {path for path in (shape_path, mesh_path) if path is not None}
         for old in self._folder.iterdir():
-            if old != path:
+            if old not in keep:
                 try:
                     old.unlink()
                 except OSError:                            # still open in the viewer; removed at the end
@@ -208,7 +223,7 @@ def main() -> int:
     debug_log.start()
     _log.info("start, Python %s", sys.version)
     try:
-        runner = ToolRunner()
+        runner = ToolRunner(create_analysis_dir=True)
     except (ImportError, ValueError, OSError) as error:
         _log.error("the solver cannot start: %s", error)
         return 1

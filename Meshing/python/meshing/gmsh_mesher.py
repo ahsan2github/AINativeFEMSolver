@@ -30,19 +30,14 @@ class GmshMesher(Mesher):
         return importlib.util.find_spec("gmsh") is not None
 
     def generate(self, part: Part, options: MeshOptions, output: str) -> None:
-        self._work({"task": "mesh", "operations": self._operations(part), "options": asdict(options), "output": output},
+        self._work({"task": "mesh", "path": part.path, "name": part.name, "options": asdict(options), "output": output},
                    self.cancelled)
 
     def write_shape(self, part: Part, path: str) -> None:
-        self._work({"task": "shape", "operations": self._operations(part), "output": path})
+        self._work({"task": "shape", "path": part.path, "name": part.name, "output": path})
 
     def convert(self, path: str, scale: float, output: str) -> None:
         self._work({"task": "convert", "path": str(Path(path).resolve()), "scale": scale, "output": output}, self.cancelled)
-
-    @staticmethod
-    def _operations(part: Part) -> list[dict]:
-        return [{"kind": op.kind, "name": op.name, "type": type(op.shape).__name__, **asdict(op.shape)}
-                for op in part.operations]
 
     def _work(self, job: dict, cancelled: threading.Event | None = None) -> None:
         """Run one job in the worker process; it writes job["output"]."""

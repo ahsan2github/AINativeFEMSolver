@@ -33,12 +33,19 @@ Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:FEM3D_ZIP_TEST
 # Run by the Python of the zip. Gmsh works in its own process, too briefly for loaded_files() to see it reliably.
 ANALYSIS = """
 import sys
+import gmsh
 sys.path.insert(0, sys.argv[1])
 from fem3d_tools import ToolRunner
+gmsh.initialize(readConfigFiles=False)
+gmsh.option.setNumber("General.Terminal", 0)
+gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+gmsh.model.occ.addBox(0, 0, 0, 20, 10, 3)
+gmsh.model.occ.synchronize()
+gmsh.write("plate.step")
+gmsh.finalize()
 runner = ToolRunner()
 for name, arguments in [
-        ("create_part", {}),
-        ("add_box", {"name": "plate", "min": [0, 0, 0], "max": [0.02, 0.01, 0.003]}),
+        ("import_cad", {"path": "plate.step"}),
         ("generate_mesh", {"element_size": 0.002}),
         ("set_material", {"name": "steel", "conductivity": 50.0}),
         ("fix_temperature", {"surface": "xmin", "temperature": 300.0}),

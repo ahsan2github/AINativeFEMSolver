@@ -1,10 +1,10 @@
 """The chat loop: a local LLM solves a plain-language heat problem by calling the FEM3D tools.
 
 The workbench uses Orchestrator through server.py. From the command line:
-    python python/orchestrator.py "A 20 x 10 x 3 mm steel plate ..."                  # Jan on localhost:1337
+    python python/orchestrator.py "Import tests/python/data/welded-bracket.step ..."  # Jan on localhost:1337
     python python/orchestrator.py --base-url http://localhost:11434/v1 --model qwen3:8b "..."   # Ollama
     python python/orchestrator.py --list-models                                       # what the server offers
-    python python/orchestrator.py --replay examples/plate_laser.json "..."            # scripted model, no LLM
+    python python/orchestrator.py --replay examples/bracket_steady.json "..."         # scripted model, no LLM
 
 Works with any OpenAI-compatible chat endpoint (llama.cpp llama-server --jinja, Jan, Ollama, LM Studio).
 Loop: user text -> model -> tool calls -> ToolRunner -> tool replies -> model ... until the model answers in text.
@@ -38,7 +38,7 @@ MAX_TURNS = 40
 INSTRUCTIONS = """You are a simulation engineer working inside a desktop application. You solve the user's problem ONLY by calling the FEM3D tools; never estimate a result yourself.
 Rules:
 - Convert every quantity to SI before calling a tool (3 mm = 0.003 m, 20 degC = 293.15 K, 2 kW = 2000 W).
-- Call the tools in the typical order. After the geometry changes, call describe_model to learn the exact surface names; use only those names.
+- Call the tools in the typical order. Geometry must come from an imported CAD file (import_cad + generate_mesh) or mesh file (load_mesh); custom geometry cannot be built from scratch. After meshing or loading a mesh, call describe_model to learn the exact surface names; use only those names.
 - Directions: left = xmin, right = xmax (x axis); front = ymin, back = ymax (y axis); bottom = zmin, top = zmax (z axis). Use the name the user said.
 - Before solving, compare the surfaces you used with the user's words. Correct a wrong condition with remove_condition.
 - Read every reply. If a call failed, read the error message, fix the arguments and call again. If a result has warnings, check your input.
@@ -51,7 +51,7 @@ Rules:
 - For the highest or lowest value over a whole transient run, use query_temperature with over_time = true and take the extreme of the history. A query with a time gives that moment only.
 - Never say that something was done (an export, a solve) unless a tool call for it succeeded in this conversation.
 - Before the final answer, go through the user's request item by item. If an item still needs a tool call, make the call first.
-- When the tools have given everything the user asked for, answer in short plain text without Markdown: results with units (temperatures in K and degC), the boundary conditions, and any assumptions. Report only numbers that a tool returned."""
+- When the tools have given everything the user asked for, answer in short plain text without Markdown: results with units (temperatures in K and degC), the boundary conditions, any assumptions, and the results_folder path returned by the solve so the user can find the saved files. Report only numbers that a tool returned."""
 
 _log = logging.getLogger("fem3d")
 _THINK_RE = re.compile(r"<think>(.*?)</think>", re.S)

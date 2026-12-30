@@ -26,7 +26,7 @@ ColumnLayout {
             font.pixelSize: Theme.heading
             font.bold: true
         }
-        Button {
+        PushButton {
             Layout.preferredWidth: 110
             text: root.commands.cancellable ? qsTr("Cancel") : root.commands.busy ? qsTr("Working...") : qsTr("Run")
             enabled: root.commands.cancellable || !root.commands.busy

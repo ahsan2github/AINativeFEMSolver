@@ -70,40 +70,89 @@ Rectangle {
             implicitWidth: 1
             color: Theme.line
         }
-        ListView {
+        ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: 10
-            clip: true
-            spacing: 6
-            model: root.commands.results
-            ScrollBar.vertical: OutputScrollBar {}
+            spacing: 0
 
-            delegate: RowLayout {
-                id: row
+            Rectangle {
+                objectName: "resultsFolderBar"
+                Layout.fillWidth: true
+                implicitHeight: folderRow.implicitHeight + 12
+                visible: root.commands.resultsFolder !== ""
+                color: Theme.strip
 
-                required property var modelData
+                RowLayout {
+                    id: folderRow
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    spacing: 8
 
-                width: ListView.view.width - 20
-                spacing: 12
-
-                Text {
-                    Layout.preferredWidth: 170
-                    Layout.alignment: Qt.AlignTop
-                    text: row.modelData.label
-                    color: Theme.dim
-                    wrapMode: Text.Wrap
+                    Text {
+                        text: qsTr("Results folder:")
+                        color: Theme.dim
+                        font.pixelSize: Theme.small
+                    }
+                    TextEdit {
+                        Layout.fillWidth: true
+                        text: root.commands.resultsFolder
+                        textFormat: TextEdit.PlainText
+                        color: Theme.text
+                        font.pixelSize: Theme.small
+                        selectionColor: Theme.highlight
+                        selectedTextColor: Theme.highlightedText
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                    }
+                    PushButton {
+                        text: qsTr("Open folder")
+                        onClicked: root.commands.openResultsFolder()
+                    }
                 }
-                TextEdit {
-                    Layout.fillWidth: true
-                    text: row.modelData.value
-                    textFormat: TextEdit.PlainText
-                    color: Theme.text
-                    selectionColor: Theme.highlight
-                    selectedTextColor: Theme.highlightedText
-                    readOnly: true
-                    selectByMouse: true
-                    wrapMode: TextEdit.Wrap
+            }
+            Rectangle {
+                Layout.fillWidth: true
+                implicitHeight: 1
+                visible: root.commands.resultsFolder !== ""
+                color: Theme.line
+            }
+            ListView {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.margins: 10
+                clip: true
+                spacing: 6
+                model: root.commands.results
+                ScrollBar.vertical: OutputScrollBar {}
+
+                delegate: RowLayout {
+                    id: row
+
+                    required property var modelData
+
+                    width: ListView.view.width - 20
+                    spacing: 12
+
+                    Text {
+                        Layout.preferredWidth: 170
+                        Layout.alignment: Qt.AlignTop
+                        text: row.modelData.label
+                        color: Theme.dim
+                        wrapMode: Text.Wrap
+                    }
+                    TextEdit {
+                        Layout.fillWidth: true
+                        text: row.modelData.value
+                        textFormat: TextEdit.PlainText
+                        color: Theme.text
+                        selectionColor: Theme.highlight
+                        selectedTextColor: Theme.highlightedText
+                        readOnly: true
+                        selectByMouse: true
+                        wrapMode: TextEdit.Wrap
+                    }
                 }
             }
         }

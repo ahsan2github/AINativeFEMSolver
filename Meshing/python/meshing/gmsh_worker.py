@@ -16,77 +16,27 @@ class JobError(Exception):
     """A problem the user of the tool can fix."""
 
 
-def bounds(gmsh, volumes):
-    boxes = [gmsh.model.occ.getBoundingBox(3, volume) for volume in volumes]
-    return [min(box[i] for box in boxes) for i in range(3)], [max(box[i] for box in boxes) for i in range(3, 6)]
-
-
-def make_shape(gmsh, op, solids):
-    """Volumes of one operation."""
+def import_cad(gmsh, path, base_name):
+    """Import a CAD file as {solid name: volumes}, non-overlapping, with shared faces where bodies touch."""
     occ = gmsh.model.occ
-    kind = op["type"]
-    if kind == "Box":
-        a, b = [x * MM for x in op["min"]], [x * MM for x in op["max"]]
-        return [occ.addBox(*a, *(q - p for p, q in zip(a, b)))]
-    if kind == "Sphere":
-        return [occ.addSphere(*(x * MM for x in op["center"]), op["radius"] * MM)]
-    if kind == "Cylinder":
-        direction = "xyz".index(op["axis"])
-        base, axis = [x * MM for x in op["center"]], [0.0, 0.0, 0.0]
-        if op["length"] is None:                 # endless: past the part on both sides
-            lo, hi = bounds(gmsh, [volume for vs in solids.values() for volume in vs])
-            margin = 1 + 0.1 * (hi[direction] - lo[direction])
-            base[direction], axis[direction] = lo[direction] - margin, hi[direction] - lo[direction] + 2 * margin
-        else:
-            axis[direction] = op["length"] * MM
-        return [occ.addCylinder(*base, *axis, op["radius"] * MM)]
-    if kind == "CadFile":
-        gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
-        try:
-            tags = occ.importShapes(op["path"])
-        except Exception as error:
-            raise JobError(f"cannot read the CAD file '{op['path']}': {error}. Supported: .step, .stp, .iges, .igs, .brep") from None
-        volumes = [tag for dim, tag in tags if dim == 3]
-        if not volumes:
-            raise JobError(f"the CAD file '{op['path']}' has no solid (only surfaces or curves)")
-        return volumes
-    raise JobError(f"unknown shape '{kind}'")
-
-
-def cut(gmsh, volumes, tool):
-    """volumes minus tool; the tool stays."""
+    gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
+    try:
+        tags = occ.importShapes(path)
+    except Exception as error:
+        raise JobError(f"cannot read the CAD file '{path}': {error}. Supported: .step, .stp, .iges, .igs, .brep") from None
+    volumes = [tag for dim, tag in tags if dim == 3]
     if not volumes:
-        return []
-    out, _ = gmsh.model.occ.cut([(3, tag) for tag in volumes], [(3, tag) for tag in tool], removeObject=True, removeTool=False)
-    return [tag for dim, tag in out if dim == 3]
-
-
-def build(gmsh, operations):
-    """{solid name: volumes}, non-overlapping, with shared faces where solids touch."""
-    occ = gmsh.model.occ
-    solids = {}
-    for op in operations:
-        tool = make_shape(gmsh, op, solids)
-        for name in solids:                      # a cut, or a later solid that takes the overlap
-            solids[name] = cut(gmsh, solids[name], tool)
-        if op["kind"] == "subtract":
-            occ.remove([(3, tag) for tag in tool], recursive=True)
-        elif len(tool) == 1:
-            solids[op["name"]] = tool
-        else:                                    # CAD file with several bodies
-            for i, tag in enumerate(tool, 1):
-                solids[f"{op['name']}_{i}"] = [tag]
-    solids = {name: vs for name, vs in solids.items() if vs}
-    if not solids:
-        raise JobError("nothing is left of the part: the cuts remove all of it")
-    flat = [(name, volume) for name, vs in solids.items() for volume in vs]
-    if len(flat) > 1:                            # split common faces so that neighbours share nodes
+        raise JobError(f"the CAD file '{path}' has no solid (only surfaces or curves)")
+    if len(volumes) == 1:
+        solids = {base_name: volumes}
+    else:                                        # CAD file with several bodies: split common faces so neighbours share nodes
+        flat = [(f"{base_name}_{i}", volume) for i, volume in enumerate(volumes, 1)]
         _, parts = occ.fragment([(3, flat[0][1])], [(3, volume) for _, volume in flat[1:]])
         owner = {}
         for (name, _), pieces in zip(flat, parts):
             for dim, tag in pieces:
                 if dim == 3:
-                    owner.setdefault(tag, name)    # bodies of a CAD file may overlap: the first one keeps it
+                    owner.setdefault(tag, name)  # bodies of a CAD file may overlap: the first one keeps it
         solids = {}
         for tag, name in owner.items():
             solids.setdefault(name, []).append(tag)
@@ -123,15 +73,20 @@ def set_sizes(gmsh, opt, solids):
 
 
 def mesh(gmsh, job):
-    solids = build(gmsh, job["operations"])
+    solids = import_cad(gmsh, job["path"], job["name"])
     set_sizes(gmsh, job["options"], solids)
     for name, volumes in solids.items():
         gmsh.model.addPhysicalGroup(3, volumes, name=name)
-    if any(op["type"] == "CadFile" for op in job["operations"]):
-        faces = gmsh.model.getBoundary([(3, volume) for vs in solids.values() for volume in vs], combined=True, oriented=False)
-        if len(faces) <= MAX_CAD_FACES:
-            for i, (_, tag) in enumerate(faces, 1):
-                gmsh.model.addPhysicalGroup(2, [tag], name=f"face_{i}")
+    all_faces = [tag for _, tag in gmsh.model.getEntities(2)]
+    boundary_tags = {tag for _, tag in gmsh.model.getBoundary(
+        [(3, volume) for vs in solids.values() for volume in vs], combined=True, oriented=False)}
+    exterior = [(face_id, tag) for face_id, tag in enumerate(all_faces, 1) if tag in boundary_tags]
+    # Private per-CAD-face groups indexed in BREP TopExp order so visual face picks map 1:1 even with > MAX_CAD_FACES.
+    for face_id, tag in exterior:
+        gmsh.model.addPhysicalGroup(2, [tag], name=f"__cad_face_{face_id}")
+    if len(exterior) <= MAX_CAD_FACES:
+        for i, (_, tag) in enumerate(exterior, 1):
+            gmsh.model.addPhysicalGroup(2, [tag], name=f"face_{i}")
     try:
         gmsh.model.mesh.generate(3)
         if job["options"]["quadratic"]:
@@ -149,15 +104,14 @@ def main():
         try:
             import gmsh
         except (ImportError, OSError) as error:
-            raise JobError(f"Gmsh is not installed for {sys.executable} (pip install gmsh): {error}. "
-                           "Use create_voxel_grid instead") from None
+            raise JobError(f"Gmsh is not installed for {sys.executable} (pip install gmsh): {error}") from None
         gmsh.initialize(readConfigFiles=False)
         gmsh.option.setNumber("General.Terminal", 0)
         if job["task"] == "mesh":
             mesh(gmsh, job)
             gmsh.option.setNumber("Mesh.ScalingFactor", 1 / MM)      # applied to the nodes when the file is written
         elif job["task"] == "shape":              # the output is a .brep file
-            build(gmsh, job["operations"])
+            import_cad(gmsh, job["path"], job["name"])
         else:
             try:
                 gmsh.open(job["path"])

@@ -15,8 +15,16 @@ Item {
         objectName: "partViewItem"
         anchors.fill: parent
         file: root.geometry.file
+        meshFile: root.geometry.meshFile
+        meshVisible: meshToggle.checked
         background: Theme.window
         edges: Theme.dim
+        onSelectedFacesChanged: root.geometry.setSelectedFaces(selectedFaces)
+    }
+
+    Connections {
+        target: root.geometry
+        function onClearSelectionRequested() { view.clearSelection(); }
     }
 
     Text {
@@ -41,14 +49,24 @@ Item {
         spacing: 6
         visible: !root.empty
 
-        Button {
+        PushButton {
+            id: meshToggle
+            text: qsTr("Show mesh")
+            checkable: true
+            checked: true
+            visible: root.geometry.meshFile !== ""
+            ToolTip.visible: hovered
+            ToolTip.delay: 600
+            ToolTip.text: qsTr("Toggle the surface mesh overlay on top of the CAD geometry.")
+        }
+        PushButton {
             text: qsTr("Fit")
             ToolTip.visible: hovered
             ToolTip.delay: 600
-            ToolTip.text: qsTr("Show the whole part (or double-click it). Drag: rotate. Right button: move. Wheel: zoom.")
+            ToolTip.text: qsTr("Show the whole part (or double-click it). Click: select face. Drag: rotate. Right button: move. Wheel: zoom.")
             onClicked: view.fit()
         }
-        Button {
+        PushButton {
             text: qsTr("Reset view")
             onClicked: view.lookFromCorner()
         }

@@ -2,13 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 
-// The commands of the current menu, in groups. Wraps to a second row in a narrow window.
+// The commands of the current menu, in groups separated by a thin divider. Wraps to a second row in a narrow window.
 Rectangle {
     id: root
 
     required property CommandsViewModel commands
 
-    implicitHeight: flow.implicitHeight + 12
+    visible: commands.menuOpen
+    implicitHeight: visible ? flow.implicitHeight + 12 : 0
     color: Theme.strip
 
     Flow {
@@ -16,56 +17,69 @@ Rectangle {
         x: 8
         y: 6
         width: parent.width - 16
-        spacing: 6
+        spacing: 15
 
         Repeater {
             model: root.commands.groups
 
-            Row {
+            Item {
                 id: group
 
                 required property int index
                 required property var modelData
 
-                spacing: 2
+                implicitWidth: buttons.implicitWidth
+                implicitHeight: buttons.implicitHeight
 
-                Text {
-                    visible: text !== ""
-                    height: parent.height
-                    leftPadding: group.index > 0 ? 8 : 4
-                    rightPadding: 4
-                    text: group.modelData.label
-                    color: Theme.dim
-                    font.pixelSize: Theme.small
-                    verticalAlignment: Text.AlignVCenter
+                Rectangle {
+                    visible: group.index > 0 && group.x > 0
+                    x: -8
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 1
+                    height: Math.max(14, parent.height - 8)
+                    color: Theme.line
                 }
 
-                Repeater {
-                    model: group.modelData.commands
+                Row {
+                    id: buttons
+                    spacing: 4
 
-                    AbstractButton {
-                        id: tab
+                    Repeater {
+                        model: group.modelData.commands
 
-                        required property int index
-                        required property var modelData
-                        readonly property bool current: root.commands.currentCommand === text
+                        AbstractButton {
+                            id: tab
 
-                        enabled: !modelData.planned
-                        text: modelData.label
-                        padding: 7
-                        leftPadding: 11
-                        rightPadding: 11
-                        onClicked: root.commands.selectCommand(group.index, index)
+                            required property int index
+                            required property var modelData
+                            readonly property bool current: root.commands.currentCommand === text
+                            readonly property bool depressed: down && enabled
 
-                        contentItem: Text {
-                            text: tab.text
-                            color: !tab.enabled ? Theme.disabled : tab.current ? Theme.highlightedText : Theme.text
-                            font.pixelSize: Theme.normal
-                        }
-                        background: Rectangle {
-                            radius: 4
-                            color: tab.current ? Theme.highlight : tab.hovered || tab.visualFocus ? Theme.line : Theme.raised
-                            opacity: tab.enabled ? 1 : 0.5
+                            enabled: !modelData.planned
+                            text: modelData.label
+                            leftPadding: 12
+                            rightPadding: 12
+                            topPadding: depressed ? 8 : 6
+                            bottomPadding: depressed ? 6 : 8
+                            ToolTip.visible: hovered && (modelData.tooltip ?? "") !== ""
+                            ToolTip.delay: 400
+                            ToolTip.text: modelData.tooltip ?? ""
+                            onClicked: root.commands.selectCommand(group.index, index)
+
+                            contentItem: Text {
+                                text: tab.text
+                                color: !tab.enabled ? Theme.disabled : tab.current ? Theme.highlightedText : Theme.text
+                                font.pixelSize: Theme.normal
+                                font.bold: tab.current
+                            }
+                            background: ButtonChrome {
+                                active: tab.current
+                                hovered: tab.hovered
+                                pressed: tab.down
+                                focused: tab.visualFocus
+                                enabledState: tab.enabled
+                                radius: 5
+                            }
                         }
                     }
                 }

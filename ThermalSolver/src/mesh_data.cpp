@@ -46,42 +46,6 @@ Key faceKey(const Mesh& mesh, const Face& face) {
   return key;
 }
 
-// True if the face lies on the boundary of the shape. The nodes decide the position; the normal separates
-// a curved side from a flat face whose corners all happen to be on its rim.
-bool onShape(const Mesh& mesh, const Face& face, const ShapeSurface& shape, Real tol) {
-  const std::vector<int>& fn = mesh.elem(face.m_elem).faceNodes(face.m_local);
-  const Index* nodes = mesh.elemNodes(face.m_elem);
-  auto all = [&](auto&& test) {
-    return std::all_of(fn.begin(), fn.end(), [&](int a) { return test(mesh.m_nodes[nodes[a]]); });
-  };
-  const Vec3 a(shape.m_a[0], shape.m_a[1], shape.m_a[2]), b(shape.m_b[0], shape.m_b[1], shape.m_b[2]);
-  if (shape.m_kind == "box") {
-    if (!all([&](const Vec3& x) { return (x.array() >= a.array() - tol).all() && (x.array() <= b.array() + tol).all(); }))
-      return false;
-    for (int d = 0; d < 3; ++d)
-      for (Real plane : {a[d], b[d]})
-        if (all([&](const Vec3& x) { return std::abs(x[d] - plane) <= tol; })) return true;
-    return false;
-  }
-  if (shape.m_kind == "sphere") {
-    return all([&](const Vec3& x) { return std::abs((x - a).norm() - shape.m_radius) <= tol; }) &&
-           std::abs(mesh.faceNormal(face).dot((mesh.faceCenter(face) - a).normalized())) > 0.7;
-  }
-  if (shape.m_kind != "cylinder" && shape.m_kind != "cylinder_side") fail("shape '" + shape.m_name + "' has the unknown kind '" + shape.m_kind + "'");
-  auto radial = [&](Vec3 x) {
-    x -= a;
-    x[shape.m_axis] = 0;
-    return x;
-  };
-  if (shape.m_length > 0) {
-    if (!all([&](const Vec3& x) { return x[shape.m_axis] >= a[shape.m_axis] - tol && x[shape.m_axis] <= a[shape.m_axis] + shape.m_length + tol; })) return false;
-    for (Real plane : {a[shape.m_axis], a[shape.m_axis] + shape.m_length})
-      if (shape.m_kind == "cylinder" && all([&](const Vec3& x) { return std::abs(x[shape.m_axis] - plane) <= tol && radial(x).norm() <= shape.m_radius + tol; })) return true;
-  }
-  return all([&](const Vec3& x) { return std::abs(radial(x).norm() - shape.m_radius) <= tol; }) &&
-         std::abs(mesh.faceNormal(face).dot(radial(mesh.faceCenter(face)).normalized())) > 0.7;
-}
-
 }  // namespace
 
 ImportedMesh importMesh(const MeshData& data) {
@@ -156,8 +120,19 @@ ImportedMesh importMesh(const MeshData& data) {
   mesh.addFaceSet("exterior", exterior, "all exterior faces of the part");
 
   std::map<std::string, std::vector<Face>> given;   // sets with the same name are merged
+  constexpr const char* kCadFacePrefix = "__cad_face_";
+  constexpr size_t kCadFacePrefixLen = 11;
   for (const FacetSet& surface : data.m_surfaces) {
-    const std::string name = cleanName(surface.m_name, "surface_");
+    const bool isCadFace = surface.m_name.rfind(kCadFacePrefix, 0) == 0;
+    int cadFaceId = 0;
+    if (isCadFace) {
+      try {
+        cadFaceId = std::stoi(surface.m_name.substr(kCadFacePrefixLen));
+      } catch (const std::exception&) {
+        cadFaceId = 0;
+      }
+    }
+    const std::string name = isCadFace ? surface.m_name : cleanName(surface.m_name, "surface_");
     size_t inside = 0;
     for (const std::vector<Index>& facet : surface.m_facets) {
       if (facet.size() != 3 && facet.size() != 4) fail("surface '" + name + "': a face needs its 3 or 4 corner nodes");
@@ -169,20 +144,12 @@ ImportedMesh importMesh(const MeshData& data) {
       std::sort(key.begin(), key.end());
       const auto it = faceOf.find(key);
       if (it == faceOf.end()) ++inside;
+      else if (cadFaceId > 0) out.m_cadFaces[cadFaceId].push_back(it->second);
       else given[name].push_back(it->second);
     }
-    if (inside > 0)
+    if (inside > 0 && cadFaceId <= 0)
       out.m_warnings.push_back("surface '" + name + "': " + std::to_string(inside) + " of " + std::to_string(surface.m_facets.size()) +
                                " faces are not on the exterior and were ignored");
-  }
-  for (const ShapeSurface& shape : data.m_shapes) {
-    std::vector<Face> faces;
-    for (const Face& face : exterior)
-      if (onShape(mesh, face, shape, tol)) faces.push_back(face);
-    if (mesh.hasFaceSet(shape.m_name)) out.m_warnings.push_back("a second surface named '" + shape.m_name + "' was ignored");
-    else if (faces.empty() && shape.m_kind == "cylinder_side") continue;  // covered by other solids
-    else if (faces.empty()) out.m_warnings.push_back("'" + shape.m_name + "' leaves no surface on the part; check its position and size (in metres)");
-    else mesh.addFaceSet(shape.m_name, faces, shape.m_kind == "cylinder_side" ? "curved side of a cylinder" : "surface made by '" + shape.m_name + "'");
   }
   for (const auto& [name, faces] : given) {
     if (mesh.hasFaceSet(name)) out.m_warnings.push_back("a second surface named '" + name + "' was ignored");

@@ -74,22 +74,37 @@ Item {
                         required property int index
                         required property string modelData
                         readonly property bool current: root.page === index
+                        readonly property bool depressed: down && enabled
 
                         text: modelData
-                        padding: 5
-                        leftPadding: 10
-                        rightPadding: 10
+                        leftPadding: 11
+                        rightPadding: 11
+                        topPadding: depressed ? 6 : 4
+                        bottomPadding: depressed ? 4 : 6
                         onClicked: root.page = index
 
                         contentItem: Text {
                             text: tab.text
-                            color: tab.current ? Theme.text : Theme.dim
+                            color: tab.current ? Theme.highlightedText : Theme.dim
                             font.pixelSize: Theme.normal
                             font.bold: tab.current
                         }
-                        background: Rectangle {
-                            radius: 4
-                            color: tab.current ? Theme.raised : tab.hovered || tab.visualFocus ? Theme.strip : "transparent"
+                        background: Item {
+                            ButtonChrome {
+                                anchors.fill: parent
+                                visible: tab.current
+                                active: true
+                                hovered: tab.hovered
+                                pressed: tab.down
+                                focused: tab.visualFocus
+                                radius: 5
+                            }
+                            Rectangle {
+                                anchors.fill: parent
+                                visible: !tab.current && (tab.hovered || tab.visualFocus)
+                                radius: 5
+                                color: Theme.strip
+                            }
                         }
                     }
                 }
@@ -111,14 +126,13 @@ Item {
                 font.pixelSize: Theme.small
                 text: root.settings.llmState === SettingsViewModel.Ready ? root.settings.modelName : ""
             }
-            Button {
+            PushButton {
                 id: newChat
                 anchors.right: parent.right
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
                 text: qsTr("New chat")
                 enabled: conversation.count > 0
-                flat: true
                 onClicked: root.chat.clear()
             }
         }

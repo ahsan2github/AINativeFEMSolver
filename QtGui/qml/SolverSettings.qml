@@ -44,7 +44,7 @@ ScrollView {
         }
         RowLayout {
             spacing: 12
-            Button {
+            PushButton {
                 text: root.settings.solverState === SettingsViewModel.Ready ? qsTr("Restart solver") : qsTr("Start solver")
                 enabled: root.settings.solverState !== SettingsViewModel.Starting
                 onClicked: root.settings.startSolver()

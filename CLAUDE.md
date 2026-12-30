@@ -8,8 +8,7 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 - `QtGui/` (Qt, QML) -> `AppCore/` (plain C++17) and `PartViewer/` (OCCT). One process, MSVC.
 - AppCore (`SolverClient`) -> `ThermalSolver/python/server.py`: JSON lines over stdio -> `ToolRunner` -> `pyfem3d` (pybind11) -> `Session` -> solver.
   The chat loop (`Orchestrator`) runs in that same Python process and calls `ToolRunner` directly.
-- `ThermalSolver/python/part_tools.py` -> `Meshing/` (Python, no solver code) -> Gmsh process. The result is a `.msh` file in m, which the
-  C++ `readMsh()` reads. Voxel grids are the exception: the solver builds them itself (`voxel_grid.cpp`).
+- `ThermalSolver/python/part_tools.py` -> `Meshing/` (Python, no solver code) -> Gmsh process. Geometry comes only from imported CAD files (`import_cad` + `generate_mesh`) or pre-built mesh files (`load_mesh`). The result is a `.msh` file in m, which the C++ `readMsh()` reads.
 - AppCore starts `llama-server.exe`; the Orchestrator talks to it (OpenAI-style HTTP). The LLM never talks to the solver directly.
 - If the solver process ends, `SolverClient` starts it again and replays the calls that made the model.
 - `mcp_server.py` is a separate, optional entry for other MCP clients. The workbench does not use it.

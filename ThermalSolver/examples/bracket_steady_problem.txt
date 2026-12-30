@@ -1,0 +1,4 @@
+Import the CAD file tests/python/data/welded-bracket.step and mesh it with an element size of 6 mm.
+Assign aluminium from the material library.
+Hold the bottom face at 20 degC, apply 10 W of heat uniformly on the top face, and add convection with h = 15 W/(m^2 K) to 20 degC air on the exterior surface.
+Run a steady-state thermal analysis and report the maximum temperature, the heat flow through the bottom face, and the energy balance. Export the results to VTK at output/bracket.
