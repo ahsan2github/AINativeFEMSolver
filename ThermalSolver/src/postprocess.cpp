@@ -1,5 +1,6 @@
 #include "postprocess.h"
 
+#include <filesystem>
 #include <fstream>
 #include <stdexcept>
 
@@ -84,7 +85,7 @@ Real interpolateAt(const Mesh& mesh, const VecX& f, const Vec3& x) {
 
 void writeVtu(const std::string& path, const Mesh& mesh, const std::map<std::string, MatX>& pointFields,
               const std::map<std::string, MatX>& cellFields) {
-  std::ofstream os(path);
+  std::ofstream os(std::filesystem::u8path(path));
   if (!os) throw std::runtime_error("writeVtu: cannot open '" + path + "'");
   os.precision(10);
   os << "<?xml version=\"1.0\"?>\n<VTKFile type=\"UnstructuredGrid\" version=\"0.1\" byte_order=\"LittleEndian\">\n"

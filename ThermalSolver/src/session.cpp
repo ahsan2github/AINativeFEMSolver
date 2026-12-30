@@ -1163,7 +1163,7 @@ ExportResult Session::export_vtk(const std::string& path) {
   snapshotAt(fn, {});
   if (path.empty()) fail(fn, "path must not be empty");
   namespace fs = std::filesystem;
-  const fs::path base(path);
+  const fs::path base = fs::u8path(path);
   if (base.has_parent_path()) fs::create_directories(base.parent_path());
   const Mesh& mesh = m_problem.m_mesh;
   MatX matId(mesh.numElems(), 1);
@@ -1173,16 +1173,16 @@ ExportResult Session::export_vtk(const std::string& path) {
   pvd << "<?xml version=\"1.0\"?>\n<VTKFile type=\"Collection\" version=\"0.1\">\n<Collection>\n";
   for (size_t i = 0; i < m_results.size(); ++i) {
     std::ostringstream name;
-    name << base.filename().string() << '_' << std::setw(4) << std::setfill('0') << i << ".vtu";
-    const fs::path file = base.parent_path() / name.str();
-    writeVtu(file.string(), mesh, {{"temperature", m_results[i].m_T}},
+    name << base.filename().u8string() << '_' << std::setw(4) << std::setfill('0') << i << ".vtu";
+    const fs::path file = base.parent_path() / fs::u8path(name.str());
+    writeVtu(file.u8string(), mesh, {{"temperature", m_results[i].m_T}},
              {{"heat_flux", elementHeatFlux(m_problem, m_results[i].m_T)}, {"material", matId}});
-    result.m_files.push_back(file.string());
+    result.m_files.push_back(file.u8string());
     pvd << "<DataSet timestep=\"" << std::setprecision(10) << m_results[i].m_t << "\" file=\"" << name.str() << "\"/>\n";
   }
   pvd << "</Collection>\n</VTKFile>\n";
   const std::string pvdPath = path + ".pvd";
-  std::ofstream os(pvdPath);
+  std::ofstream os(fs::u8path(pvdPath));
   if (!os) fail(fn, "cannot write '" + pvdPath + "'");
   os << pvd.str();
   result.m_files.push_back(pvdPath);

@@ -285,10 +285,10 @@ TEST(Session, ExportWritesStepsAndCollection) {
   session.fix_temperature("left", 400);
   session.set_initial_temperature(300);
   session.solve_transient(1, 0.25, 2);
-  const auto dir = std::filesystem::temp_directory_path() / "fem3d_session_test";
+  const auto dir = std::filesystem::temp_directory_path() / std::filesystem::u8path("fem3d_session_pr\xC3\xBC" "fung");
   std::filesystem::remove_all(dir);
-  const ExportResult result = session.export_vtk((dir / "bar").string());
+  const ExportResult result = session.export_vtk((dir / "bar").u8string());
   ASSERT_EQ(result.m_files.size(), 4u);  // t = 0, 0.5, 1 and the .pvd
-  for (const auto& file : result.m_files) EXPECT_TRUE(std::filesystem::exists(file)) << file;
+  for (const auto& file : result.m_files) EXPECT_TRUE(std::filesystem::exists(std::filesystem::u8path(file))) << file;
   std::filesystem::remove_all(dir);
 }
