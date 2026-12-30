@@ -315,7 +315,7 @@ class ToolRunner:
     @staticmethod
     def _new_analysis_dir() -> Path:
         stamp = dt.datetime.now().strftime("%Y%m%d_%H%M%S")
-        return Path(tempfile.mkdtemp(prefix=f"fem3d_analysis_{stamp}_"))
+        return Path(tempfile.mkdtemp(prefix=f"fem3d_analysis_{stamp}_")).resolve()
 
     def _call(self, name: str, arguments: dict | str | None) -> dict:
         def error(msg: str) -> dict:
