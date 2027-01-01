@@ -113,6 +113,8 @@ LICENCES = ["FEM3D.txt", "Python.txt", "opencascade.txt", "Qt/LGPL-3.0-only.txt"
 def content_errors(root: Path) -> list[str]:
     """What must not be given to others, and licence texts that are missing."""
     user = re.compile(rb"[\\/]Users[\\/]" + re.escape(Path.home().name.encode()) + rb"[\\/]", re.IGNORECASE)
+    # GitHub's machines all have the same user. NumPy was built on one, so its files have that name too.
+    personal = os.environ.get("GITHUB_ACTIONS") != "true"
     errors = []
     for file in root.rglob("*"):
         if not file.is_file():
@@ -122,7 +124,7 @@ def content_errors(root: Path) -> list[str]:
             errors.append(f"named after Gmsh, which is not part of FEM3D: {name}")
         if name.parts[0] == "bin" and (GPL_QT.match(file.name) or file.name.lower() == "qmldbg_quick3dprofiler.dll"):
             errors.append(f"part of Qt under the GPL: {name}")
-        if user.search(file.read_bytes()):
+        if personal and user.search(file.read_bytes()):
             errors.append(f"contains your user name: {name}")
     needed = LICENCES + (["IntelMKL/license.rtf", "IntelOpenMP/LICENSE.rtf"] if list(root.rglob("libiomp5md.dll")) else [])
     return errors + [f"licence missing: {name}" for name in needed
