@@ -1,4 +1,4 @@
-# FEM3D: map for Claude
+# FEMi3D: map for Claude
 
 Heat-conduction FEM solver with a Qt workbench and a local-LLM assistant. Use this map to open only the files a task needs.
 Do not read the whole codebase. More detail, only if needed: `Notes.md` (status, commands, facts about this PC),
@@ -21,11 +21,12 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 | --- | --- |
 | Object wiring, startup | `QtGui/src/main.cpp` |
 | Layout, colours | `QtGui/qml/Main.qml`, `Theme.qml`; new QML files go in `qml/CMakeLists.txt` |
+| Logo, icons (title bar, taskbar, tray) | `QtGui/icons/make_icons.py` draws them; tray icon in `Main.qml` |
 | Menus, buttons | `AppCore/src/commands.cpp` |
 | Forms, result rows | `AppCore/src/form.cpp` |
 | Chat loop, prompt | `ThermalSolver/python/orchestrator.py` (also a command-line program) |
 | Messages between workbench and solver | `ThermalSolver/python/server.py` (listed at the top) |
-| Debug log (only with `fem3d_workbench.exe --debug`) | `QtGui/src/platform/debuglog.cpp`, `ThermalSolver/python/debug_log.py` |
+| Debug log (only with `femi3d_workbench.exe --debug`) | `QtGui/src/platform/debuglog.cpp`, `ThermalSolver/python/debug_log.py` |
 | LLM process | `AppCore/src/llama_server.cpp` |
 | Solver connection, restart, model state | `AppCore/src/solver_client.cpp` |
 | 3D view | `QtGui/src/view/partviewitem.cpp`, `PartViewer/src/part_viewer.cpp` |
@@ -37,6 +38,7 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 | Materials | `ThermalSolver/materials/materials.json` |
 
 ## Rules that are easy to miss
+- The program is called FEMi3D (FEM3D until 2026-12-31). Internal names stay: `FEM3D-build`, `FEM3D_*`, `pyfem3d`, namespace `fem3d`, `FEM3D.Workbench`.
 - SI units (m, K, s, W) everywhere, except geometry files for display and inside the Netgen worker (mm).
 - New tool: same name and argument names in `api.json`, `Session` (or `PartTools`), `bindings.cpp`; a button in `commands.cpp`;
   `READ_ONLY` in `fem3d_tools.py` if it only reads; `_SURFACE_ARGS` in `fem3d_tools.py` if it takes a surface; a test.
@@ -48,7 +50,7 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
   but never add them to git (they are in `.gitignore`).
 
 ## Build and test (run only what the change affects)
-- Everything in one solution, `FEM3D-build\FEM3D.sln`, from the top-level `CMakeLists.txt`: commands in `how-to-build.md`.
+- Everything in one solution, `FEM3D-build\FEMi3D.sln`, from the top-level `CMakeLists.txt`: commands in `how-to-build.md`.
   `FEM3D-build` may be empty; keep `vcpkg_installed` (OCCT, slow to build) when cleaning it.
 - C++ libraries: `vcpkg.json` in the root (Eigen, GoogleTest, nlohmann/json, OCCT), installed by CMake through `cmake/vcpkg.cmake`.
   Not in it: Qt (`C:\Qt`), pybind11 (`ThermalSolver/thirdparty`), Python packages (pip).

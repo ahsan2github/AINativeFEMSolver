@@ -1,4 +1,4 @@
-# FEM3D — agent instructions
+# FEMi3D — agent instructions
 
 Heat-conduction FEM solver with a Qt/QML workbench, a local-LLM assistant, OCCT 3D viewing, and Python meshing via Netgen. One MSVC CMake solution.
 

@@ -1,4 +1,4 @@
-"""MCP server for the FEM3D thermal solver, for assistants other than the workbench (stdio transport, standard library only).
+"""MCP server for the FEMi3D thermal solver, for assistants other than the workbench (stdio transport, standard library only).
 
     python python/mcp_server.py            # normally started by an MCP client, not by hand
 

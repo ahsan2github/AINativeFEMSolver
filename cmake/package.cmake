@@ -18,14 +18,14 @@ endif()
 
 # Workbench. windeployqt copies the DLLs, plugins and QML modules of Qt. Not its debugging plugins: one of them needs Qt Quick 3D,
 # which is under the GPL. Not its software OpenGL either: nothing would load it.
-install(TARGETS fem3d_workbench RUNTIME DESTINATION bin)
+install(TARGETS femi3d_workbench RUNTIME DESTINATION bin)
 file(GLOB occt_needs "${FEM3D_PACKAGES}/bin/*.dll")
 list(FILTER occt_needs EXCLUDE REGEX "/(TK|gtest|gmock)[^/]*$")
-install(FILES $<TARGET_RUNTIME_DLLS:fem3d_workbench> ${occt_needs} ${runtime} DESTINATION bin)
+install(FILES $<TARGET_RUNTIME_DLLS:femi3d_workbench> ${occt_needs} ${runtime} DESTINATION bin)
 install(CODE "
     execute_process(COMMAND \"${FEM3D_QT}/bin/windeployqt.exe\" --release --no-translations --no-compiler-runtime
         --no-opengl-sw --skip-plugin-types qmltooling
-        --qmldir \"${CMAKE_SOURCE_DIR}/QtGui/qml\" \"\${CMAKE_INSTALL_PREFIX}/bin/fem3d_workbench.exe\"
+        --qmldir \"${CMAKE_SOURCE_DIR}/QtGui/qml\" \"\${CMAKE_INSTALL_PREFIX}/bin/femi3d_workbench.exe\"
         OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)")
 
 # Solver and mesher
@@ -44,7 +44,7 @@ endif()
 
 # Licences. make_python.py adds those of Python, Netgen and the Python packages.
 install(FILES packaging/README.txt DESTINATION .)
-install(FILES LICENSE DESTINATION licenses RENAME FEM3D.txt)
+install(FILES LICENSE DESTINATION licenses RENAME FEMi3D.txt)
 install(FILES packaging/licenses/nanobind.txt DESTINATION licenses)        # Netgen's package has its DLL, but not its licence
 install(DIRECTORY packaging/licenses/Qt DESTINATION licenses)               # from the sources of Qt: aqtinstall brings no texts
 foreach(part qtbase qtdeclarative qtsvg)            # lists the third-party code inside of Qt, with its licences
@@ -77,8 +77,8 @@ install(CODE "
         \"\${CMAKE_INSTALL_PREFIX}\" COMMAND_ERROR_IS_FATAL ANY)")
 
 set(CPACK_GENERATOR ZIP)
-set(CPACK_PACKAGE_NAME FEM3D)
+set(CPACK_PACKAGE_NAME FEMi3D)
 set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
-set(CPACK_PACKAGE_FILE_NAME "FEM3D-${PROJECT_VERSION}-win64")       # also the folder in the zip
+set(CPACK_PACKAGE_FILE_NAME "FEMi3D-${PROJECT_VERSION}-win64")       # also the folder in the zip
 set(CPACK_SOURCE_GENERATOR "")
 include(CPack)

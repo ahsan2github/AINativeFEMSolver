@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+<mask id="gaps"><rect width="256" height="256" fill="#fff"/><g stroke="#000"><polyline points="128,128 20,67" stroke-width="9"/><polyline points="128,128 236,67" stroke-width="9"/><polyline points="128,128 128,250" stroke-width="9"/><polyline points="20,67 236,67" stroke-width="6"/><polyline points="128,128 20,189" stroke-width="6"/><polyline points="128,128 236,189" stroke-width="6"/></g></mask>
+<g mask="url(#gaps)">
+<polygon points="128,6 236,67 20,67" fill="#FFC53D"/>
+<polygon points="20,67 236,67 128,128" fill="#FB8B24"/>
+<polygon points="20,67 128,128 20,189" fill="#EF4455"/>
+<polygon points="128,128 128,250 20,189" fill="#A83FC4"/>
+<polygon points="236,67 236,189 128,128" fill="#D6336C"/>
+<polygon points="128,128 236,189 128,250" fill="#3B6FF0"/>
+</g>
+</svg>

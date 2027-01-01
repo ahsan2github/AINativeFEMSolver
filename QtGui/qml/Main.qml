@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
+import Qt.labs.platform as Platform
 
 ApplicationWindow {
     id: window
@@ -10,6 +11,15 @@ ApplicationWindow {
     required property ChatViewModel chat
     required property GeometryViewModel geometry
     property bool commandHidden: false      // closed with x; the next click on a tab shows it again
+
+    property int shownAs: Window.Windowed  // or maximized: how the tray icon brings the window back
+
+    function bringToFront() {
+        if (window.visibility === Window.Minimized)
+            window.visibility = window.shownAs;
+        window.raise();
+        window.requestActivate();
+    }
 
     function showSettings(tab: int) {
         window.commands.selectMenu(1);
@@ -21,10 +31,35 @@ ApplicationWindow {
     minimumWidth: 900
     minimumHeight: 560
     visible: true
-    title: qsTr("FEM3D Workbench")
+    title: qsTr("FEMi3D Workbench")
     color: Theme.window
     font.family: Theme.fontFamily
     font.pixelSize: Theme.normal
+    onVisibilityChanged: {
+        if (window.visibility !== Window.Minimized && window.visibility !== Window.Hidden)
+            window.shownAs = window.visibility;
+    }
+
+    Platform.SystemTrayIcon {
+        objectName: "trayIcon"
+        visible: true
+        tooltip: window.title
+        icon.source: Qt.resolvedUrl("femi3d.png")
+        onActivated: reason => {
+            if (reason !== Platform.SystemTrayIcon.Context)
+                window.bringToFront();
+        }
+        menu: Platform.Menu {
+            Platform.MenuItem {
+                text: qsTr("Show FEMi3D")
+                onTriggered: window.bringToFront()
+            }
+            Platform.MenuItem {
+                text: qsTr("Quit")
+                onTriggered: window.close()
+            }
+        }
+    }
 
     header: Column {
         MainMenu {

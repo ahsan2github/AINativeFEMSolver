@@ -23,28 +23,18 @@ Rectangle {
             spacing: 8
             rightPadding: 10
 
-            Rectangle {
+            Image {
+                objectName: "logo"
                 width: 24
                 height: 24
-                radius: 6
                 anchors.verticalCenter: parent.verticalCenter
-                color: Theme.accentSoft
-                border.width: 1
-                border.color: Theme.accentBorder
-
-                IconGlyph {
-                    anchors.centerIn: parent
-                    width: 14
-                    height: 14
-                    name: "cube"
-                    color: Theme.accent
-                    strokeWidth: 1.7
-                }
+                source: Qt.resolvedUrl("femi3d.png")
+                mipmap: true
             }
 
             Text {
                 anchors.verticalCenter: parent.verticalCenter
-                text: "FEM3D"
+                text: "FEMi3D"
                 color: Theme.text
                 font.pixelSize: 13
                 font.weight: Font.DemiBold

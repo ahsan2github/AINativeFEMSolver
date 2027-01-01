@@ -41,7 +41,7 @@ SOURCES = [     # file, address, SHA-256, what it is
 ]
 # vcpkg's recipe and patches for OCCT; vcpkg keeps them here after a build. The name is in its vcpkg.spdx.json.
 OCCT_PORT = "b05bed318d28f193afd7aa3f6f1ef558ff1d7925"
-INTRO = """Source code of libraries in FEM3D
+INTRO = """Source code of libraries in FEMi3D
 =================================
 
 These are the unchanged source files of the libraries under the GNU LGPL and the MPL that the program uses, in the versions it
@@ -83,7 +83,7 @@ def main() -> None:
     check_versions()
     port = Path(os.environ["LOCALAPPDATA"]) / "vcpkg/registries/git-trees" / OCCT_PORT
     if not (port / "portfile.cmake").exists():
-        sys.exit(f"vcpkg's recipe for OCCT is not in {port}: build FEM3D on this computer first")
+        sys.exit(f"vcpkg's recipe for OCCT is not in {port}: build FEMi3D on this computer first")
     with tempfile.TemporaryDirectory() as folder:
         cache = options.cache or Path(folder)
         files = [(fetch(name, url, sha, cache), url, sha, text) for name, url, sha, text in SOURCES]

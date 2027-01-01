@@ -172,7 +172,7 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
-        QCoreApplication::setOrganizationName("FEM3D");
+        QCoreApplication::setOrganizationName("FEMi3D");
         QCoreApplication::setApplicationName("WorkbenchTest");
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings().clear();
@@ -196,6 +196,16 @@ private slots:
         m_settings->startSolver();
         QTRY_VERIFY2_WITH_TIMEOUT(m_settings->solverState() == State::Ready || m_settings->solverState() == State::Failed, "timeout", 30000);
         QVERIFY2(m_settings->solverState() == State::Ready, qPrintable(m_settings->solverMessage()));
+    }
+
+    void logoIsInTheMenuBarAndTheTray()
+    {
+        auto *logo = m_window->findChild<QQuickItem *>("logo");
+        QVERIFY(logo);
+        QTRY_COMPARE(logo->property("status").toInt(), 1);      // Image.Ready
+        auto *tray = m_window->findChild<QObject *>("trayIcon");
+        QVERIFY(tray);
+        QVERIFY(tray->property("visible").toBool());
     }
 
     void everyMenuShowsItsTabs()

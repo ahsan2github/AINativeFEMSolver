@@ -1,5 +1,5 @@
 @echo off
-rem Configure and build the FEM3D Workbench with MSVC 2022 and the Qt kit in C:\Qt, then run its tests.
+rem Configure and build the FEMi3D Workbench with MSVC 2022 and the Qt kit in C:\Qt, then run its tests.
 rem   build_gui.bat        build
 rem   build_gui.bat run    build and start
 setlocal
@@ -26,4 +26,4 @@ rem CMake also installs the libraries of ..\vcpkg.json. The first time this buil
 cmake -S "%~dp0." -B "%BUILD%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="%QT_DIR%" -DCMAKE_CXX_COMPILER=cl || exit /b 1
 cmake --build "%BUILD%" || exit /b 1
 ctest --test-dir "%BUILD%" --output-on-failure || exit /b 1
-if /i "%~1"=="run" start "" "%BUILD%\fem3d_workbench.exe"
+if /i "%~1"=="run" start "" "%BUILD%\femi3d_workbench.exe"

@@ -3,8 +3,8 @@
     python packaging/make_release.py                  build, test, pack, test the zip, collect the sources
     python packaging/make_release.py --package-only   the same without building and the tests before the zip
 
-Use the Python that FEM3D is built with, and close the workbench first. The result is in the folder "release":
-FEM3D-<version>-win64.zip, FEM3D-<version>-sources.zip and SHA256SUMS.txt. The version is that of project() in CMakeLists.txt.
+Use the Python that FEMi3D is built with, and close the workbench first. The result is in the folder "release":
+FEMi3D-<version>-win64.zip, FEMi3D-<version>-sources.zip and SHA256SUMS.txt. The version is that of project() in CMakeLists.txt.
 Nothing is uploaded. Any failure stops it, and no file of this version is then left in "release".
 """
 from __future__ import annotations
@@ -26,7 +26,7 @@ RELEASE = ROOT / "release"
 
 def version() -> str:
     text = (ROOT / "CMakeLists.txt").read_text(encoding="utf-8")
-    return re.search(r"project\(FEM3D VERSION ([0-9.]+)", text).group(1)
+    return re.search(r"project\(FEMi3D VERSION ([0-9.]+)", text).group(1)
 
 
 def program(name: str) -> str:
@@ -62,7 +62,7 @@ def main() -> None:
         print(f"The tag {options.check_tag} matches the version in CMakeLists.txt")
         return
 
-    program_zip, sources_zip = RELEASE / f"FEM3D-{number}-win64.zip", RELEASE / f"FEM3D-{number}-sources.zip"
+    program_zip, sources_zip = RELEASE / f"FEMi3D-{number}-win64.zip", RELEASE / f"FEMi3D-{number}-sources.zip"
     sums = RELEASE / "SHA256SUMS.txt"
     RELEASE.mkdir(exist_ok=True)
     for old in (program_zip, sources_zip, sums):

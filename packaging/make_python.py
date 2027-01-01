@@ -15,7 +15,7 @@ from pathlib import Path
 PACKAGES = ["jsonschema", "netgen-mesher"]
 # Large or useless parts of the standard library: its tests, the editor, the installer, and Tcl/Tk.
 SKIPPED_LIBRARY = {"test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "site-packages", "__pycache__"}
-# Of Netgen: examples, its own window, and the reader of a file format that FEM3D reads itself.
+# Of Netgen: examples, its own window, and the reader of a file format that FEMi3D reads itself.
 SKIPPED_NETGEN = ("share/", "netgen/include/", "netgen/cmake/", "netgen/gui.py", "netgen/libnggui", "netgen/togl", "netgen/read_")
 SKIPPED_DLLS = ("_tkinter", "tcl", "tk", "libtommath", "_test", "python.cat")
 

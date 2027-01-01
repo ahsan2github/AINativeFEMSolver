@@ -1,5 +1,6 @@
 # QML module FEM3D.Workbench: the QML files and the view models they are bound to.
 set_source_files_properties(Theme.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(../icons/femi3d.png PROPERTIES QT_RESOURCE_ALIAS femi3d.png)
 
 qt_add_library(fem3d_ui STATIC)
 qt_add_qml_module(fem3d_ui
@@ -33,6 +34,8 @@ qt_add_qml_module(fem3d_ui
         OutputScrollBar.qml
         PartView.qml
         ChatMessage.qml
+    RESOURCES
+        ../icons/femi3d.png
     SOURCES
         ../src/viewmodels/chatviewmodel.h ../src/viewmodels/chatviewmodel.cpp
         ../src/viewmodels/commandsviewmodel.h ../src/viewmodels/commandsviewmodel.cpp

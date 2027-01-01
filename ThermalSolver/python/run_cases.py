@@ -1,4 +1,4 @@
-"""Pick a heat-transfer case, send it to the local LLM in Jan, and let it solve it with the FEM3D tools.
+"""Pick a heat-transfer case, send it to the local LLM in Jan, and let it solve it with the FEMi3D tools.
 
 Run from anywhere (with the Python the .pyd was built for):
     C:\\Users\\ahsan\\AppData\\Local\\Python\\pythoncore-3.15-64\\python.exe python\\run_cases.py          # menu
@@ -76,7 +76,7 @@ def main(argv: list[str]) -> int:
         return 0
     name = pick_case(argv[0] if argv else None)
     case = CASES[name]
-    os.chdir(ROOT)                                # relative paths the model might use land in FEM3D
+    os.chdir(ROOT)                                # relative paths the model might use land in FEMi3D
     case_dir = OUTPUT_BASE / "output" / name
     problem = case["problem"]
     print(f"\n=== {name}: {case['title']}\n\nProblem:\n{problem}\n")

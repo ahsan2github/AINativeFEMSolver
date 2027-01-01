@@ -137,7 +137,7 @@ jobs:
         if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v7
         with:
-          name: FEM3D
+          name: FEMi3D
           path: release/
           if-no-files-found: error
           compression-level: 0
@@ -166,7 +166,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: FEM3D
+          name: FEMi3D
           path: release
 
       - name: Publish on the Releases page
@@ -176,14 +176,14 @@ jobs:
           cd release
           sha256sum --check SHA256SUMS.txt
           cat > ../notes.md <<'END'
-          **Download `FEM3D-...-win64.zip`**, unpack the whole zip and start `bin\fem3d_workbench.exe`. Nothing has to be installed.
+          **Download `FEMi3D-...-win64.zip`**, unpack the whole zip and start `bin\femi3d_workbench.exe`. Nothing has to be installed.
           It needs 64-bit Windows 10 or 11 and a graphics driver with OpenGL 3.3 or newer.
 
           The program is not signed, so Windows may show "Windows protected your PC": choose "More info", then "Run anyway".
 
           This build solves with Eigen. A build of your own with Intel oneMKL is faster on fine meshes, see the README.
 
-          `FEM3D-...-sources.zip` is the source code of the LGPL and MPL libraries in the program. You do not need it to run FEM3D.
+          `FEMi3D-...-sources.zip` is the source code of the LGPL and MPL libraries in the program. You do not need it to run FEMi3D.
           END
           # The release exists already if the tag was made on the Releases page. Its title and text are then kept.
           if body=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body); then
@@ -192,5 +192,5 @@ jobs:
               gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
             fi
           else
-            gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --title "FEM3D ${GITHUB_REF_NAME#v}" --notes-file ../notes.md
+            gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --title "FEMi3D ${GITHUB_REF_NAME#v}" --notes-file ../notes.md
           fi
