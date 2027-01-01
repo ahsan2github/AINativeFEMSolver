@@ -44,7 +44,7 @@ MeshData cubeData(int n, Cells kind) {
   return data;
 }
 
-// Two tetrahedra in two volumes sharing the face 2-3-4, as Gmsh writes them (node tags with gaps).
+// Two tetrahedra in two volumes sharing the face 2-3-4, (node tags with gaps).
 const char* kTwoTets = R"($MeshFormat
 4.1 0 8
 $EndMeshFormat
@@ -137,10 +137,10 @@ TEST(MshReader, ExplainsWhatIsWrong) {
     text.replace(text.find(from), from.size(), to);
     readMsh(tempFile("fem3d_bad.msh", text));
   };
-  expectError([&] { read(kTwoTets, "4.1 0 8", "2.2 0 8"); }, "format 2.2; this reader needs ASCII format 4.1");
+  expectError([&] { read(kTwoTets, "4.1 0 8", "2.2 0 8"); }, "format 2.2; save it as ASCII, format 4.1");
   expectError([&] { read(kTwoTets, "3 20 30 40 50", "3 20 30 40 51"); }, "node 51, which is not in the file");
   expectError([&] { read(kTwoTets, "1000 1000 1000\n$EndNodes", ""); }, "$Nodes is damaged");
-  expectError([&] { read(kTwoTets, "$MeshFormat\n4.1 0 8", "solid x"); }, "not a Gmsh mesh file");
+  expectError([&] { read(kTwoTets, "$MeshFormat\n4.1 0 8", "solid x"); }, "not a .msh mesh file");
   expectError([] { readMsh("no_such_file.msh"); }, "cannot open");
 }
 

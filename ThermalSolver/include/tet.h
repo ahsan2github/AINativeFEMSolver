@@ -37,7 +37,7 @@ class Tet4 final : public TetBase {
 };
 
 // Quadratic tetrahedron, VTK_QUADRATIC_TETRA ordering: midsides 4..9 on edges 01, 12, 20, 03, 13, 23.
-// (Gmsh swaps the last two.)
+// (The .msh format swaps the last two.)
 class Tet10 final : public TetBase {
  public:
   Tet10();

@@ -1,6 +1,6 @@
 # FEM3D — agent instructions
 
-Heat-conduction FEM solver with a Qt/QML workbench, a local-LLM assistant, OCCT 3D viewing, and Python meshing via Gmsh. One MSVC CMake solution.
+Heat-conduction FEM solver with a Qt/QML workbench, a local-LLM assistant, OCCT 3D viewing, and Python meshing via Netgen. One MSVC CMake solution.
 
 ## Build & test commands (run from `FEM3D\`)
 
@@ -65,7 +65,7 @@ Python must be 3.15 at the path above; the solver module only loads in 3.15.
 - **Adding a tool:** same name + argument names in `api.json`, `Session`/`PartTools`, `bindings.cpp`; a button in `commands.cpp`; `READ_ONLY` in `fem3d_tools.py` if read-only; `_SURFACE_ARGS` in `fem3d_tools.py` if it takes a surface; plus a test.
 - **Adding a boundary condition:** add a case in `Session::heatFlows()` (anything not fixed or flux is treated as convection).
 - **Logging is for debugging only:** off unless the workbench starts with `--debug`. Python logs to `logging.getLogger("fem3d")`, Qt code to a `fem3d.*` logging category. Never log chat text or API keys.
-- **Units:** SI (m, K, s, W) everywhere, except geometry files for display and inside the Gmsh worker (mm).
+- **Units:** SI (m, K, s, W) everywhere, except geometry files for display and inside the Netgen worker (mm).
 - **Do not commit without asking.** Branch is `rename-thermal-solver` (made from `feature/bottom-chat-layout` → `feature/qt-workbench` → `main`).
 - `FEM3D Architecture.html` and `FEM3D Design Patterns.html` are local user files: keep up to date, never add to git (in `.gitignore`).
 

@@ -1,4 +1,6 @@
 # Python packages for the solver server, the mesher and the tests. The same versions run on GitHub.
-gmsh==5.0.0
 jsonschema==4.26.0
+# The newest release of Netgen (6.2.2608) has no build for Python 3.15; this later one works with every Python from 3.12.
+netgen-mesher==6.2.2608.post150.dev0
+netgen-occt==8.0.1.2
 pytest==9.2.0

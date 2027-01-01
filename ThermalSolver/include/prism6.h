@@ -1,6 +1,6 @@
 #pragma once
 // Linear 6-node prism (wedge): triangle xi, eta >= 0, xi + eta <= 1 times zeta in [-1, 1].
-// Nodes 0,1,2 at zeta = -1 and 3,4,5 above them at zeta = +1 (VTK_WEDGE and Gmsh ordering).
+// Nodes 0,1,2 at zeta = -1 and 3,4,5 above them at zeta = +1 (VTK_WEDGE and .msh ordering).
 #include "element.h"
 
 namespace fem3d {

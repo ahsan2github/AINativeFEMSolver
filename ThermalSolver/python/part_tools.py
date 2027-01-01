@@ -28,7 +28,7 @@ def _clean_solid_name(stem: str) -> str:
 
 
 class PartTools:
-    def __init__(self, session, pyfem3d, mesher: str | Mesher = "gmsh"):
+    def __init__(self, session, pyfem3d, mesher: str | Mesher = "netgen"):
         self._session = session
         self._pyfem3d = pyfem3d
         self._mesher = mesher

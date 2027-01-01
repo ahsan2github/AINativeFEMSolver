@@ -30,19 +30,13 @@ Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($env:FEM3D_ZIP_TEST
   ForEach-Object { $_.Path; $_.Modules | ForEach-Object { $_.FileName } }
 """
 
-# Run by the Python of the zip. Gmsh works in its own process, too briefly for loaded_files() to see it reliably.
+# Run by the Python of the zip. The mesher works in its own process, too briefly for loaded_files() to see it reliably.
 ANALYSIS = """
 import sys
-import gmsh
+from netgen.occ import Box
 sys.path.insert(0, sys.argv[1])
 from fem3d_tools import ToolRunner
-gmsh.initialize(readConfigFiles=False)
-gmsh.option.setNumber("General.Terminal", 0)
-gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
-gmsh.model.occ.addBox(0, 0, 0, 20, 10, 3)
-gmsh.model.occ.synchronize()
-gmsh.write("plate.step")
-gmsh.finalize()
+Box((0, 0, 0), (20, 10, 3)).WriteStep("plate.step")
 runner = ToolRunner()
 for name, arguments in [
         ("import_cad", {"path": "plate.step"}),
@@ -108,6 +102,33 @@ def file_errors(files: set[str], root: Path, needed: list[str]) -> list[str]:
     return errors + [f"never loaded from the zip: {name}" for name in needed if not any(n.startswith(name) for n in names)]
 
 
+# Parts of Qt that are under the GPL, not the LGPL.
+GPL_QT = re.compile(r"(Qt6|qmldbg_)?(Quick3D|Charts|DataVisualization|Graphs|Lottie|NetworkAuth|QuickTimeline|ShaderTools|VirtualKeyboard|"
+                    r"WaylandCompositor|HttpServer)", re.IGNORECASE)
+LICENCES = ["FEM3D.txt", "Python.txt", "opencascade.txt", "Qt/LGPL-3.0-only.txt", "Qt/GPL-3.0-only.txt", "Qt/qtbase-6.12.1.spdx",
+             "netgen-mesher/LICENSE", "nanobind.txt", "netgen_occt/LICENSE_LGPL_21.txt",
+            "numpy/LICENSE.txt"]
+
+
+def content_errors(root: Path) -> list[str]:
+    """What must not be given to others, and licence texts that are missing."""
+    user = re.compile(rb"[\\/]Users[\\/]" + re.escape(Path.home().name.encode()) + rb"[\\/]", re.IGNORECASE)
+    errors = []
+    for file in root.rglob("*"):
+        if not file.is_file():
+            continue
+        name = file.relative_to(root)
+        if "gmsh" in file.name.lower():
+            errors.append(f"named after Gmsh, which is not part of FEM3D: {name}")
+        if name.parts[0] == "bin" and (GPL_QT.match(file.name) or file.name.lower() == "qmldbg_quick3dprofiler.dll"):
+            errors.append(f"part of Qt under the GPL: {name}")
+        if user.search(file.read_bytes()):
+            errors.append(f"contains your user name: {name}")
+    needed = LICENCES + (["IntelMKL/license.rtf", "IntelOpenMP/LICENSE.rtf"] if list(root.rglob("libiomp5md.dll")) else [])
+    return errors + [f"licence missing: {name}" for name in needed
+                     if not (root / "licenses" / name).is_file()]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("zip", type=Path)
@@ -125,6 +146,7 @@ def main() -> int:
             archive.extractall(folder)
         root = next(path for path in folder.iterdir() if path != home)
         programs = root / "bin"
+        errors += content_errors(root)
         if options.opengl:
             shutil.copy2(options.opengl, programs / "opengl32.dll")
         environment = bare_environment(home)

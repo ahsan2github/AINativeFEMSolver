@@ -1,4 +1,4 @@
-// Reader for ASCII Gmsh files, format 4.1:  https://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format
+// Reader for ASCII .msh files, format 4.1:  https://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -10,13 +10,13 @@
 namespace fem3d {
 namespace {
 
-struct GmshType {
+struct MshType {
   int m_dim, m_nodes;
   const char* m_name;  // CellBlock type of volume elements this solver has
 };
 
-const std::map<int, GmshType>& gmshTypes() {
-  static const std::map<int, GmshType> types = {
+const std::map<int, MshType>& mshTypes() {
+  static const std::map<int, MshType> types = {
       {1, {1, 2, ""}},  {8, {1, 3, ""}},   {15, {0, 1, ""}},                                       // line, point
       {2, {2, 3, ""}},  {3, {2, 4, ""}},   {9, {2, 6, ""}},  {10, {2, 9, ""}}, {16, {2, 8, ""}},   // faces
       {4, {3, 4, "tet4"}}, {5, {3, 8, "hex8"}}, {6, {3, 6, "prism6"}}, {7, {3, 5, "pyramid5"}}, {11, {3, 10, "tet10"}}};
@@ -56,8 +56,8 @@ MeshData readMsh(const std::string& path, Real scale) {
       int binary = 0, size = 0;
       is >> version >> binary >> size;
       if (version != "4.1" || binary != 0)
-        fail("is Gmsh format " + version + (binary ? " (binary)" : "") +
-             "; this reader needs ASCII format 4.1. Convert it with: gmsh in.msh -save -format msh41 -o out.msh");
+        fail("is .msh format " + version + (binary ? " (binary)" : "") +
+             "; save it as ASCII, format 4.1");
       hasFormat = true;
     } else if (word == "$PhysicalNames") {
       int n = 0;
@@ -110,7 +110,7 @@ MeshData readMsh(const std::string& path, Real scale) {
       }
       check("$Nodes");
     } else if (word == "$Elements") {
-      if (!hasFormat) fail("is not a Gmsh mesh file");
+      if (!hasFormat) fail("is not a .msh mesh file");
       size_t blocks = 0, total, lo, hi;
       is >> blocks >> total >> lo >> hi;
       std::vector<Index> nodes;
@@ -119,9 +119,9 @@ MeshData readMsh(const std::string& path, Real scale) {
         size_t n = 0;
         is >> dim >> tag >> typeId >> n;
         check("$Elements");
-        const auto found = gmshTypes().find(typeId);
-        if (found == gmshTypes().end())
-          fail("Gmsh element type " + std::to_string(typeId) + " is not supported; use linear elements or quadratic tetrahedra");
+        const auto found = mshTypes().find(typeId);
+        if (found == mshTypes().end())
+          fail("element type " + std::to_string(typeId) + " is not supported; use linear elements or quadratic tetrahedra");
         const std::vector<int>& groups = physicalOf[{dim, tag}];
         std::vector<Index>* cells = nullptr;
         if (dim == 3) {
@@ -141,7 +141,7 @@ MeshData readMsh(const std::string& path, Real scale) {
             node = it->second;
           }
           if (dim == 3) {
-            if (typeId == 11) std::swap(nodes[8], nodes[9]);   // Tet10: Gmsh and VTK swap the last two midsides
+            if (typeId == 11) std::swap(nodes[8], nodes[9]);   // Tet10: .msh and VTK swap the last two midsides
             cells->insert(cells->end(), nodes.begin(), nodes.end());
           } else if (dim == 2) {
             const int corners = typeId == 2 || typeId == 9 ? 3 : 4;
@@ -157,10 +157,10 @@ MeshData readMsh(const std::string& path, Real scale) {
       check("$Elements");
     }
   }
-  if (!hasFormat) fail("is not a Gmsh mesh file");
+  if (!hasFormat) fail("is not a .msh mesh file");
   if (out.m_cells.empty())
-    fail("has no volume elements. Mesh in 3D before saving; if the model has physical groups, Gmsh saves only what is in "
-         "one, so also define a physical volume");
+    fail("has no volume elements. Mesh in 3D before saving; if the model has physical groups, only what is in one is saved, "
+         "so also define a physical volume");
   return out;
 }
 

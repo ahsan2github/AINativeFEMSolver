@@ -3,7 +3,11 @@
 Heat conduction in 3D parts: a finite element solver in C++ with a Qt workbench and an optional assistant that runs on a local
 language model. For 64-bit Windows.
 
-This repository has only source code. There are no ready-made programs to download, and the libraries below are installed separately.
+## Download
+
+Get `FEM3D-...-win64.zip` from the [Releases page](https://github.com/ahsan2github/AINativeFEMSolver/releases), unpack the whole zip and
+start `bin\fem3d_workbench.exe`. It needs Windows 10 or 11 and a graphics driver with OpenGL 3.3; nothing has to be installed. The
+program is not signed: if Windows shows a warning, choose "More info", then "Run anyway". The rest of this page is for building it yourself.
 
 ## What you need
 
@@ -36,6 +40,12 @@ ctest --test-dir FEM3D-build -C Release --output-on-failure
 python -m pytest -q -p no:cacheprovider ThermalSolver/tests/python Meshing/tests
 ```
 
+## Make a release
+
+`python packaging/make_release.py` builds and tests everything, makes the zip for other computers, tests that too, and collects the source
+code of the LGPL libraries. The files are then in the folder `release`. On GitHub, pushing a tag such as `v1.0` does the same and
+publishes them on the Releases page. The tag must match the version in `CMakeLists.txt`.
+
 ## Intel oneMKL (optional)
 
 Without it, FEM3D solves with Eigen. With it, it uses PARDISO, which was about 8 to 14 times faster on a mesh of 32,500 nodes.
@@ -48,10 +58,10 @@ oneMKL is not part of this repository and has its own licence from Intel. Instal
 Then configure and build again. CMake prints `PARDISO: MKL in ...` if it found oneMKL. For another folder, add
 `-DFEM3D_MKL_ROOT=<folder with include and lib>`; to build without it, add `-DFEM3D_USE_MKL=OFF`.
 
-## Gmsh
+## Netgen
 
-Gmsh makes the tetrahedral meshes. It is not part of this repository: `pip install -r requirements.txt` in the build steps gets it.
-FEM3D uses it through its Python SDK, in a separate process (`Meshing/python/meshing/gmsh_worker.py`).
+Netgen makes the tetrahedral meshes. It is not part of this repository: `pip install -r requirements.txt` in the build steps gets it.
+FEM3D uses it through its Python interface, in a separate process (`Meshing/python/meshing/netgen_worker.py`).
 
 ## Licence
 
@@ -60,10 +70,10 @@ The source code of FEM3D is under the [MIT licence](LICENSE). `ThermalSolver/thi
 
 **If you give a built program to others**, other terms than MIT apply:
 
-- **Gmsh** is under the GNU General Public License (its licence file: GPL 2 or later; the Python package installed here says AGPL 3
-  or later, so follow that one if in doubt). MIT is compatible with it, so the source files here stay MIT, but treat a package
-  that contains FEM3D and Gmsh as a whole as under that licence, and give its users the complete source code.
-- **Intel oneMKL** is not open source. Leave it out of a package that contains Gmsh: configure with `-DFEM3D_USE_MKL=OFF`.
-- **Qt** and Open CASCADE are under the LGPL, with their own conditions.
+- **Netgen, Qt and Open CASCADE** are under the GNU LGPL and come as separate DLLs. Include their licence texts and offer their source
+  code with the program. `make_release.py` takes care of both.
+- **Intel oneMKL** is not open source, but may be passed on unchanged with its licence text. To leave it out, configure with
+  `-DFEM3D_USE_MKL=OFF`. Its OpenMP runtime, `libiomp5md.dll`, has a stricter licence: users may not reverse engineer that file
+  (`packaging/README.txt` says so).
 
 For your own use on your own computer you can combine all of them.

@@ -13,9 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "Meshing" / "python"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from mesh_fixtures import write_hex_msh  # noqa: E402
-from meshing.gmsh_mesher import GmshMesher  # noqa: E402
+from meshing.netgen_mesher import NetgenMesher  # noqa: E402
 
-needs_gmsh = pytest.mark.skipif(not GmshMesher.available(), reason="gmsh is not installed")
+needs_netgen = pytest.mark.skipif(not NetgenMesher.available(), reason="netgen is not installed")
 STEEL = {"name": "steel", "conductivity": 50, "density": 7900, "specific_heat": 480}
 BRACKET_STEP = ROOT / "tests" / "python" / "data" / "welded-bracket.step"
 
@@ -98,7 +98,7 @@ def test_geometry_of_loaded_mesh(bench, tmp_path):
     assert sum(message["type"] == "geometry" for message in bench.seen) == 1               # a material does not change the shape
 
 
-@needs_gmsh
+@needs_netgen
 def test_geometry_of_imported_cad_before_meshing(bench):
     assert bench.call("import_cad", path=str(BRACKET_STEP))["ok"]
     first = bench.wait("geometry")
@@ -129,7 +129,7 @@ def test_progress_and_cancel_of_a_solve(bench, block_mesh):
     assert bench.call("describe_model")["ok"]                  # the model is still there, and an old cancel does no harm
 
 
-@needs_gmsh
+@needs_netgen
 def test_cancel_of_a_mesh(bench):
     bench.call("import_cad", path=str(BRACKET_STEP))
     mesh = bench.ask("generate_mesh", element_size=0.001)

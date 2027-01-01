@@ -1,10 +1,12 @@
 # Builds everything and runs all tests on GitHub, with the same steps as how-to-build.md.
+# A tag such as v1.0 also publishes the zip, with the sources of its libraries, on the Releases page.
 # OCCT takes long to compile, so finished libraries are kept in GitHub's cache (steps "Restore" and "Save libraries").
 name: Build and test
 
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -117,18 +119,25 @@ jobs:
         if: ${{ !cancelled() && steps.used.conclusion == 'success' }}
         run: '& "${{ steps.python.outputs.python-path }}" -m pytest -q -p no:cacheprovider ThermalSolver/tests/python Meshing/tests'
 
-      # The zip for other computers is only tested here, not offered for download.
-      - name: Make the zip
-        id: zip
+      # The zip for other computers. The sources (190 MB) are only collected when the files are kept.
+      - name: Make and test the zip
         if: ${{ !cancelled() && steps.build.conclusion == 'success' }}
-        run: '& "C:\Program Files\CMake\bin\cpack.exe" --config FEM3D-build/CPackConfig.cmake -C Release -B FEM3D-build/package'
+        run: |
+          $options = @('--package-only', '--opengl', 'C:\Qt\6.12.1\msvc2022_64\bin\opengl32sw.dll', '--pictures', "$env:SHOTS\zip")
+          if ($env:GITHUB_REF_TYPE -eq 'tag') { $options += '--tag', $env:GITHUB_REF_NAME }
+          elseif ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') { $options += '--no-sources' }
+          & "${{ steps.python.outputs.python-path }}" packaging/make_release.py @options
 
-      - name: Test the zip
-        if: ${{ !cancelled() && steps.zip.conclusion == 'success' }}
-        run: >
-          & "${{ steps.python.outputs.python-path }}" packaging/test_zip.py
-          (Get-Item FEM3D-build/package/*.zip).FullName FEM3D-build/QtGui/Release
-          --opengl C:\Qt\6.12.1\msvc2022_64\bin\opengl32sw.dll --pictures "$env:SHOTS\zip"
+      # For the job below, or to try the zip of a run started by hand (at the bottom of the run's page).
+      - name: Keep the zip
+        if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: FEM3D
+          path: release/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
 
       - name: Keep pictures of the window if something failed
         if: failure()
@@ -138,3 +147,38 @@ jobs:
           path: ${{ env.SHOTS }}
           if-no-files-found: ignore
           retention-days: 7
+
+  # Only for tags, and only if everything above passed. This job alone may write to the repository.
+  publish:
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: FEM3D
+          path: release
+
+      - name: Publish on the Releases page
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd release
+          sha256sum --check SHA256SUMS.txt
+          cat > ../notes.md <<'END'
+          **Download `FEM3D-...-win64.zip`**, unpack the whole zip and start `bin\fem3d_workbench.exe`. Nothing has to be installed.
+          It needs 64-bit Windows 10 or 11 and a graphics driver with OpenGL 3.3 or newer.
+
+          The program is not signed, so Windows may show "Windows protected your PC": choose "More info", then "Run anyway".
+
+          This build solves with Eigen. A build of your own with Intel oneMKL is faster on fine meshes, see the README.
+
+          `FEM3D-...-sources.zip` is the source code of the LGPL and MPL libraries in the program. You do not need it to run FEM3D.
+          END
+          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --title "FEM3D ${GITHUB_REF_NAME#v}" --notes-file ../notes.md

@@ -37,7 +37,7 @@ static qint64 solverProcessId()
     return found;
 }
 
-// Writes a structured ASCII Gmsh 4.1 Hex8 mesh of a box, for test models without relying on Gmsh.
+// Writes a structured ASCII .msh 4.1 Hex8 mesh of a box, for test models without relying on a mesher.
 static QString writeHexMsh(const QString &path, double lx, double ly, double lz, int nx, int ny, int nz,
                            const char *solid = "part")
 {
@@ -265,16 +265,10 @@ private slots:
             return generated;
         const auto spec = workbench::solverServer(m_settings->solverRoot().toStdString(), m_settings->python().toStdString());
         const QString script =
-            "import gmsh, sys\n"
-            "gmsh.initialize(readConfigFiles=False)\n"
-            "gmsh.option.setNumber('General.Terminal', 0)\n"
-            "gmsh.option.setString('Geometry.OCCTargetUnit', 'MM')\n"
-            "plate = gmsh.model.occ.addBox(0, 0, 0, 20, 10, 3)\n"
-            "hole = gmsh.model.occ.addCylinder(14, 5, -1, 0, 0, 5, 2.5)\n"
-            "gmsh.model.occ.cut([(3, plate)], [(3, hole)])\n"
-            "gmsh.model.occ.synchronize()\n"
-            "gmsh.write(sys.argv[1])\n"
-            "gmsh.finalize()\n";
+            "import sys\n"
+            "from netgen.occ import Box, Cylinder, Z\n"
+            "plate = Box((0, 0, 0), (20, 10, 3)) - Cylinder((14, 5, -1), Z, r=2.5, h=5)\n"
+            "plate.WriteStep(sys.argv[1])\n";
         QProcess proc;
         proc.start(QString::fromStdString(spec.m_program), {"-c", script, generated});
         if (!proc.waitForFinished(30000) || proc.exitCode() != 0)

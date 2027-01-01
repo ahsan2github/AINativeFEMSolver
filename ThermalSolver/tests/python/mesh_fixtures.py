@@ -1,4 +1,4 @@
-"""Small mesh-file builders for Python tests (ASCII Gmsh 4.1 Hex8 meshes, no Gmsh dependency)."""
+"""Small mesh-file builders for Python tests (ASCII .msh 4.1, Hex8; no mesher needed)."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 
 def write_hex_msh(path: Path, size: tuple[float, float, float], counts: tuple[int, int, int],
                   solid: str = "part", origin: tuple[float, float, float] = (0.0, 0.0, 0.0)) -> str:
-    """Write a structured Hex8 mesh of a box in Gmsh ASCII 4.1 format and return its path as a string."""
+    """Write a structured Hex8 mesh of a box in ASCII .msh 4.1 format and return its path as a string."""
     nx, ny, nz = counts
     ox, oy, oz = origin
     lx, ly, lz = size

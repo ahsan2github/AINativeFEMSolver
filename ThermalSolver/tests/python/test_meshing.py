@@ -1,4 +1,4 @@
-"""Meshing through the tools: the mesher interface with a stand-in mesher, and the Gmsh backend."""
+"""Meshing through the tools: the mesher interface with a stand-in mesher, and the Netgen backend."""
 import json
 import math
 import subprocess
@@ -13,9 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from fem3d_tools import ToolRunner  # noqa: E402
 from mesh_fixtures import write_hex_msh  # noqa: E402
 from meshing import Mesher, MesherError, register_mesher  # noqa: E402
-from meshing.gmsh_mesher import GmshMesher  # noqa: E402
+from meshing.netgen_mesher import NetgenMesher  # noqa: E402
 
-needs_gmsh = pytest.mark.skipif(not GmshMesher.available(), reason="gmsh is not installed")
+needs_netgen = pytest.mark.skipif(not NetgenMesher.available(), reason="netgen is not installed")
 BRACKET_STEP = ROOT / "tests" / "python" / "data" / "welded-bracket.step"
 
 
@@ -46,23 +46,17 @@ register_mesher("brick", BrickMesher)
 
 def make_bar_step(path: Path) -> Path:
     script = f"""
-import gmsh
-gmsh.initialize(readConfigFiles=False)
-gmsh.option.setNumber("General.Terminal", 0)
-gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
-gmsh.model.occ.addBox(0, 0, 0, 100, 10, 10)
-gmsh.model.occ.synchronize()
-gmsh.write({str(path)!r})
-gmsh.finalize()
+from netgen.occ import Box
+Box((0, 0, 0), (100, 10, 10)).WriteStep({str(path)!r})
 """
     subprocess.run([sys.executable, "-c", script], check=True)
     return path
 
 
-@pytest.mark.parametrize("mesher", ["brick", pytest.param("gmsh", marks=needs_gmsh)])
+@pytest.mark.parametrize("mesher", ["brick", pytest.param("netgen", marks=needs_netgen)])
 def test_the_same_tool_calls_work_with_any_mesher(mesher, tmp_path):
     cad_file = tmp_path / "bar.step"
-    if mesher == "gmsh":
+    if mesher == "netgen":
         make_bar_step(cad_file)
     else:
         cad_file.write_text("dummy", encoding="utf-8")
@@ -88,8 +82,8 @@ def test_errors_from_the_mesher_reach_the_model(tmp_path):
     iges.write_text("dummy", encoding="utf-8")
     ok(runner.call("import_cad", {"path": str(iges)}))
     assert "only accepts .step" in error(runner.call("generate_mesh", {"element_size": 0.005}))
-    with pytest.raises(ValueError, match="unknown mesher 'netgen'. Available: gmsh, brick"):
-        ToolRunner(mesher="netgen").part.mesher
+    with pytest.raises(ValueError, match="unknown mesher 'nowhere'. Available: netgen, brick"):
+        ToolRunner(mesher="nowhere").part.mesher
 
 
 def test_import_and_mesh_workflow_errors(tmp_path):
@@ -107,27 +101,43 @@ def test_import_and_mesh_workflow_errors(tmp_path):
     assert mesh["solids"][0]["name"] == "top_part"
 
 
-@needs_gmsh
-def test_gmsh_cad_remeshing_and_mesh_files(tmp_path):
+def test_load_mesh_of_an_older_version(tmp_path):
+    (tmp_path / "v22.msh").write_text("""$MeshFormat
+2.2 0 8
+$EndMeshFormat
+$PhysicalNames
+2
+2 2 "heated"
+3 1 "Block"
+$EndPhysicalNames
+$Nodes
+4
+1 0 0 0
+2 30 0 0
+3 0 20 0
+7 0 0 10
+$EndNodes
+$Elements
+2
+1 2 2 2 6 1 3 2
+2 4 2 1 1 1 2 3 7
+$EndElements
+""")
+    runner = ToolRunner()
+    mesh = ok(runner.call("load_mesh", {"path": str(tmp_path / "v22.msh"), "scale": 0.001}))
+    assert mesh["solids"][0]["name"] == "block" and mesh["solids"][0]["volume"] == pytest.approx(1e-6, rel=1e-9)
+    assert "heated" in mesh["surfaces"]
+    assert "scale 0.001" in ok(runner.call("load_mesh", {"path": str(tmp_path / "v22.msh")}))["warnings"][0]
+
+
+@needs_netgen
+def test_cad_remeshing(tmp_path):
     script = f"""
-import gmsh
-gmsh.initialize(readConfigFiles=False); gmsh.option.setNumber("General.Terminal", 0)
-gmsh.option.setString("Geometry.OCCTargetUnit", "MM")
-gmsh.model.occ.addBox(0, 0, 0, 20, 10, 5); gmsh.model.occ.synchronize()
-gmsh.write({str(tmp_path / 'block.step')!r})
-gmsh.model.addPhysicalGroup(3, [1], name="Block"); gmsh.model.addPhysicalGroup(2, [6], name="heated")
-gmsh.option.setNumber("Mesh.MeshSizeMax", 4); gmsh.model.mesh.generate(3)
-gmsh.option.setNumber("Mesh.MshFileVersion", 4.1); gmsh.write({str(tmp_path / 'v41.msh')!r})
-gmsh.option.setNumber("Mesh.MshFileVersion", 2.2); gmsh.write({str(tmp_path / 'v22.msh')!r})
+from netgen.occ import Box
+Box((0, 0, 0), (20, 10, 5)).WriteStep({str(tmp_path / 'block.step')!r})
 """
     subprocess.run([sys.executable, "-c", script], check=True)
     runner = ToolRunner()
-    for name in ("v41.msh", "v22.msh"):                       # 2.2 goes through Gmsh
-        mesh = ok(runner.call("load_mesh", {"path": str(tmp_path / name), "scale": 0.001}))
-        assert mesh["solids"][0]["name"] == "block" and mesh["solids"][0]["volume"] == pytest.approx(1e-6, rel=1e-9)
-        assert "heated" in mesh["surfaces"]
-    assert "scale 0.001" in ok(runner.call("load_mesh", {"path": str(tmp_path / "v41.msh")}))["warnings"][0]
-
     ok(runner.call("import_cad", {"path": str(tmp_path / "block.step")}))
     mesh = ok(runner.call("generate_mesh", {"element_size": 0.004}))
     assert mesh["solids"][0]["volume"] == pytest.approx(1e-6, rel=1e-6)
@@ -150,10 +160,10 @@ gmsh.option.setNumber("Mesh.MshFileVersion", 2.2); gmsh.write({str(tmp_path / 'v
     ok(runner.call("import_cad", {"path": str(tmp_path / "bad.step")}))
     assert "CAD file" in error(runner.call("generate_mesh", {"element_size": 0.003}))
     (tmp_path / "bad.msh").write_text("hello")
-    assert "not a Gmsh mesh file" in error(runner.call("load_mesh", {"path": str(tmp_path / "bad.msh")}))
+    assert "not a .msh mesh file" in error(runner.call("load_mesh", {"path": str(tmp_path / "bad.msh")}))
 
 
-@needs_gmsh
+@needs_netgen
 def test_cad_bracket_mesh_and_solve():
     """A real STEP file in mm: a plate with four bolt holes, an upright with a pin hole, and two triangular ribs."""
     runner = ToolRunner()
@@ -170,7 +180,7 @@ def test_cad_bracket_mesh_and_solve():
     faces = [surface for surface in model["surfaces"] if surface["name"].startswith("face_")]
     assert len(faces) == 21
 
-    def face_at(*center):                                     # by position: the numbers are up to Gmsh
+    def face_at(*center):                                     # by position: the numbers are up to the CAD file
         found = [face for face in faces if math.dist(face["center"], center) < 1e-4]
         assert len(found) == 1, (center, found)
         return found[0]
@@ -194,15 +204,15 @@ def test_cad_bracket_mesh_and_solve():
     assert hottest["value"] - 300 == pytest.approx(10 * 0.052 / (200 * 0.06 * 0.008), rel=0.3)
 
 
-@needs_gmsh
-def test_gmsh_timeout_is_reported():
+@needs_netgen
+def test_netgen_timeout_is_reported():
     runner = ToolRunner()
-    runner.part = type(runner.part)(runner.session, runner.pyfem3d, GmshMesher(timeout=0.01))
+    runner.part = type(runner.part)(runner.session, runner.pyfem3d, NetgenMesher(timeout=0.01))
     ok(runner.call("import_cad", {"path": str(BRACKET_STEP)}))
     assert "took longer" in error(runner.call("generate_mesh", {"element_size": 0.005}))
 
 
-@needs_gmsh
+@needs_netgen
 def test_example_bracket_runs(tmp_path):
     calls = json.loads((ROOT / "examples" / "bracket_steady.json").read_text())
     for call in calls:
@@ -216,7 +226,7 @@ def test_example_bracket_runs(tmp_path):
     assert replies["query_heat_flow"]["heat_flow"] < 0
 
 
-@needs_gmsh
+@needs_netgen
 def test_define_surface_by_cad_faces_before_and_after_meshing():
     runner = ToolRunner()
     ok(runner.call("import_cad", {"path": str(BRACKET_STEP)}))
