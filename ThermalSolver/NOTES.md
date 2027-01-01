@@ -32,7 +32,7 @@ Earlier the same day: the JSON API, `Session`, the Python tool layer and the Win
 | Core solver (C++17, Eigen) | Done | `include/` (18 headers), `src/` (14 library sources + `main.cpp`, `bindings.cpp`) |
 | JSON tool schema (31 tools) | Done, v0.4.0 | `schemas/api.json` |
 | Mixed element types (Hex8, Prism6, Pyramid5, Tet4, Tet10) | Core done 2026-12-21, tested on Linux; **MSVC build pending** | section 5.1 |
-| Meshing: LLM tools -> `Mesher` interface -> Gmsh | Done 2026-12-21, tested on Linux with Gmsh 5.0.0 and scripted calls; **MSVC build and a live LLM run pending** | `../Meshing/`, `python/part_tools.py`, section 6.2 |
+| Meshing: LLM tools -> `Mesher` interface -> Netgen (Gmsh until 2026-12-31) | Done 2026-12-21, tested on Linux with Gmsh 5.0.0 and scripted calls; **MSVC build and a live LLM run pending** | `../Meshing/`, `python/part_tools.py`, section 6.2 |
 | Material library (JSON) | Done 2026-12-21, tested on Linux; **MSVC build pending** | `materials/materials.json`, `include/material_library.h`, `src/material_library.cpp` |
 | `Session` API (one method per tool) | Done | `include/session.h`, `src/session.cpp` |
 | Python module `pyfem3d` | Done | `src/bindings.cpp` (pybind11 v3.0.1, vendored) |
@@ -72,10 +72,10 @@ schemas/api.json                        ** the tool schema the LLM sees
 materials/materials.json                ** material data; add materials here (section 6.1)
 ../Meshing/python/meshing/part.py       ** Part: mesher-neutral geometry (named solids and cuts)
 ../Meshing/python/meshing/mesher.py     ** Mesher interface, MeshOptions, registry
-../Meshing/python/meshing/gmsh_mesher.py, gmsh_worker.py   ** the Gmsh backend; only the worker imports gmsh
+../Meshing/python/meshing/netgen_mesher.py, netgen_worker.py   ** the Netgen backend; only the worker imports netgen
+../Meshing/python/meshing/msh_convert.py   ** .msh 2.x and 4.2 -> 4.1
 python/part_tools.py                    ** tools that build and mesh a part; the only link to ../Meshing
 include/mesh_data.h, src/mesh_data.cpp, src/msh_reader.cpp   ** MeshData -> Mesh, .msh reader
-examples/heat_sink_gmsh.json            ** three solids, a hole, chip power, as tool calls
 tests/test_mesh_data.cpp, tests/python/test_meshing.py   ** 7 gtest and 10 pytest cases; a STEP file for them in tests/python/data
 include/tet.h, prism6.h, pyramid5.h, face_shapes.h (+ src/*.cpp)   ** element types besides Hex8
 tests/test_mixed_elements.cpp, test_meshes.h   ** 10 gtest cases; cube meshes of every type and mixed
@@ -263,13 +263,14 @@ Path of a mesh: tools (`create_part`, `add_*`, `subtract_*`, `generate_mesh`) ->
   not use Meshing: `VoxelGrid` (C++) builds them in memory.
 - The names of cuts are not in the file. `PartTools` passes the shapes beside it, so another solver that wants the names
   needs them written as physical surfaces first.
-- **Replacing Gmsh**: write a `Mesher` subclass that writes such a file (rules in `mesher.py`), `register_mesher("name", factory)`, and use `ToolRunner(mesher="name")`. Tools, schema, prompt and C++
+- **Replacing Netgen**: write a `Mesher` subclass that writes such a file (rules in `mesher.py`), `register_mesher("name", factory)`, and use `ToolRunner(mesher="name")`. Tools, schema, prompt and C++
   stay the same. `BrickMesher` in `tests/python/test_meshing.py` is a complete example in about 30 lines.
 - What a backend does NOT do: name the surfaces of cuts, find the exterior, drop unused nodes, check elements. C++ does
   it for every mesher. Cut surfaces are found from the shape (`ShapeSurface`), so their names never depend on the mesher.
-- **Gmsh runs in its own process** (`gmsh_worker.py`), in mm (scaled to m when it writes the mesh), with a 300 s limit; a crash becomes an error message.
-  The worker writes format 4.1 (Gmsh 5 writes 4.2 by default, which `readMsh` does not accept). `load_mesh` lets Gmsh
-  convert other versions. The 5.0.0 package is AGPLv3+: check that before distributing it with a product.
+- **Netgen runs in its own process** (`netgen_worker.py`), in mm (scaled to m when it writes the mesh), with a 300 s limit; a crash becomes an error message.
+  If Netgen fails, or the volume differs from the CAD file, it is started again with smaller sizes. The worker writes format 4.1 itself: Netgen's own export has no names.
+  It reorders the nodes (Netgen's tetrahedra are oriented the other way) and straightens quadratic elements that a curved surface folds.
+  `load_mesh` converts ASCII 2.x and 4.2 with `msh_convert.py`; binary files and other formats are not read. Netgen is LGPL 2.1.
 - Order matters as in CAD: a later solid takes the overlap; a cut affects only the solids before it. Touching solids share
   nodes (perfect contact).
 - Changing the part throws the mesh away until `generate_mesh`; materials, conditions, surfaces and sources carry over.
@@ -357,7 +358,7 @@ Path of a mesh: tools (`create_part`, `add_*`, `subtract_*`, `generate_mesh`) ->
 
 ## 8. Known limitations (say them before the interviewer does)
 - Voxel staircase: curved surfaces have too much area and a jagged normal; converge by refining voxel_size.
-- Gmsh meshes are tetrahedra only; mixed meshes come in through `load_mesh`.
+- Netgen meshes are tetrahedra only; mixed meshes come in through `load_mesh`.
 - Single thread, direct solvers by default; fine up to a few hundred thousand voxels. Limit 2 million voxels.
 - No radiation, no time-varying boundary values, no contact resistance; the moving source is one straight line.
 - `query_temperature(at_point)` uses a linear search over elements (fine for queries, not for millions of points).

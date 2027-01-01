@@ -25,9 +25,9 @@ class MeshOptions:
 class Mesher(ABC):
     """Makes a volume mesh of a Part, as a file.
 
-    A backend must write a Gmsh file, ASCII format 4.1 (https://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format), with
+    A backend must write a .msh file, ASCII format 4.1 (https://gmsh.info/doc/texinfo/gmsh.html#MSH-file-format), with
       nodes              in m: the format has no unit, so this is a rule for every mesher,
-      elements           linear tetrahedra, hexahedra, prisms or pyramids, or quadratic tetrahedra, in Gmsh node order,
+      elements           linear tetrahedra, hexahedra, prisms or pyramids, or quadratic tetrahedra, in the node order of that format,
       physical volumes   one per solid, named from the imported CAD file,
       physical surfaces  (optional) for surfaces only the mesher knows, e.g. faces of a CAD file.
     Neighbouring elements must share whole faces, also between solids. A backend does not find the exterior

@@ -1,7 +1,7 @@
 """Meshing behind one interface, so the mesher can be replaced.
 
     part = Part("bracket.step", name="bracket")
-    get_mesher("gmsh").generate(part, MeshOptions(element_size=0.005), "bracket.msh")
+    get_mesher("netgen").generate(part, MeshOptions(element_size=0.005), "bracket.msh")
 
 The result is a file, so this package knows nothing about solvers, and any solver that reads .msh can use it.
 To use another mesher: subclass Mesher (mesher.py), and register it with register_mesher(). The tools,
@@ -13,9 +13,9 @@ from .part import Box, Part
 __all__ = ["Box", "MeshOptions", "Mesher", "MesherError", "Part", "get_mesher", "register_mesher"]
 
 
-def _gmsh():
-    from .gmsh_mesher import GmshMesher
-    return GmshMesher()
+def _netgen():
+    from .netgen_mesher import NetgenMesher
+    return NetgenMesher()
 
 
-register_mesher("gmsh", _gmsh)
+register_mesher("netgen", _netgen)

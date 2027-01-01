@@ -1,4 +1,4 @@
-// Demo: steady heat conduction on an imported Gmsh 4.1 mesh (.msh).
+// Demo: steady heat conduction on an imported .msh mesh, format 4.1.
 //   fem3d_exe <mesh.msh> [scale]
 // Writes output/result.vtu for ParaView.
 #include <cstdio>

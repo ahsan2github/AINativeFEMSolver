@@ -80,7 +80,7 @@ if "%PYEXE%"=="" goto :done
 echo [6/6] Python tests...
 echo. >> "%LOG%"
 echo ==== Python tests >> "%LOG%"
-"%PYEXE%" -m pip install --user --quiet jsonschema pytest gmsh >> "%LOG%" 2>&1
+"%PYEXE%" -m pip install --user --quiet -r "%~dp0..\requirements.txt" >> "%LOG%" 2>&1
 set "PYFEM3D_PATH=%BUILD%\src\Release"
 dir /b "%PYFEM3D_PATH%\pyfem3d*" >> "%LOG%" 2>&1
 "%PYEXE%" -m pytest -q -p no:cacheprovider tests\python ..\Meshing\tests >> "%LOG%" 2>&1

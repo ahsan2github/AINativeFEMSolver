@@ -1,7 +1,7 @@
 #pragma once
 // 5-node pyramid: the transition element between hexahedra (quadrilateral base) and tetrahedra
 // (triangular sides). Reference cell: base [-1, 1]^2 at zeta = 0, apex at zeta = 1.
-// Nodes 0..3 around the base, 4 at the apex (VTK_PYRAMID and Gmsh ordering).
+// Nodes 0..3 around the base, 4 at the apex (VTK_PYRAMID and .msh ordering).
 // The shape functions are rational, so they are bilinear on the base and linear on the sides, as the
 // neighbours need. Their gradient has no unique value at the apex; quadrature points are never there.
 #include "element.h"

@@ -8,7 +8,7 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 - `QtGui/` (Qt, QML) -> `AppCore/` (plain C++17) and `PartViewer/` (OCCT). One process, MSVC.
 - AppCore (`SolverClient`) -> `ThermalSolver/python/server.py`: JSON lines over stdio -> `ToolRunner` -> `pyfem3d` (pybind11) -> `Session` -> solver.
   The chat loop (`Orchestrator`) runs in that same Python process and calls `ToolRunner` directly.
-- `ThermalSolver/python/part_tools.py` -> `Meshing/` (Python, no solver code) -> Gmsh process. Geometry comes only from imported CAD files (`import_cad` + `generate_mesh`) or pre-built mesh files (`load_mesh`). The result is a `.msh` file in m, which the C++ `readMsh()` reads.
+- `ThermalSolver/python/part_tools.py` -> `Meshing/` (Python, no solver code) -> Netgen process. Geometry comes only from imported CAD files (`import_cad` + `generate_mesh`) or pre-built mesh files (`load_mesh`). The result is a `.msh` file in m, which the C++ `readMsh()` reads.
 - AppCore starts `llama-server.exe`; the Orchestrator talks to it (OpenAI-style HTTP). The LLM never talks to the solver directly.
 - If the solver process ends, `SolverClient` starts it again and replays the calls that made the model.
 - `mcp_server.py` is a separate, optional entry for other MCP clients. The workbench does not use it.
@@ -30,14 +30,14 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
 | Solver connection, restart, model state | `AppCore/src/solver_client.cpp` |
 | 3D view | `QtGui/src/view/partviewitem.cpp`, `PartViewer/src/part_viewer.cpp` |
 | Tool checks, dispatch | `ThermalSolver/python/fem3d_tools.py`, `part_tools.py` |
-| Meshing a part | `Meshing/python/meshing/`: `mesher.py` (interface, file rules), `gmsh_mesher.py`, `gmsh_worker.py`, `part.py` |
+| Meshing a part | `Meshing/python/meshing/`: `mesher.py` (interface, file rules), `netgen_mesher.py`, `netgen_worker.py`, `part.py`; `msh_convert.py` (older `.msh` versions) |
 | Reading and checking a mesh | `ThermalSolver/src/msh_reader.cpp`, `mesh_data.cpp` |
 | Model API, conditions, results | `ThermalSolver/include/session.h` first, then the one function in `src/session.cpp` (about 1300 lines) |
 | Physics | `heat_kernels`, `boundary_kernels`, `assembler`, `heat_solver` in `ThermalSolver/include` and `src` |
 | Materials | `ThermalSolver/materials/materials.json` |
 
 ## Rules that are easy to miss
-- SI units (m, K, s, W) everywhere, except geometry files for display and inside the Gmsh worker (mm).
+- SI units (m, K, s, W) everywhere, except geometry files for display and inside the Netgen worker (mm).
 - New tool: same name and argument names in `api.json`, `Session` (or `PartTools`), `bindings.cpp`; a button in `commands.cpp`;
   `READ_ONLY` in `fem3d_tools.py` if it only reads; `_SURFACE_ARGS` in `fem3d_tools.py` if it takes a surface; a test.
 - New boundary condition: also add a case in `Session::heatFlows()`, which treats anything not fixed or flux as convection.
@@ -54,7 +54,7 @@ Do not read the whole codebase. More detail, only if needed: `Notes.md` (status,
   Not in it: Qt (`C:\Qt`), pybind11 (`ThermalSolver/thirdparty`), Python packages (pip).
 - GUI, AppCore, PartViewer alone: `QtGui\build_gui.bat` (builds and tests, output in `FEM3D-build\gui_msvc`)
 - Solver C++ and all else: `cmake --build FEM3D-build --config Release --parallel` (only the solver: `--target pyfem3d fem3d_tests`), then `ctest --test-dir FEM3D-build -C Release`
-- Zip for other computers: `cmake/package.cmake`, `packaging/make_python.py`, tested by `packaging/test_zip.py`;
+- Release (zip, sources, checksums in `release/`): `packaging/make_release.py`; a pushed tag `v<version>` publishes it on GitHub. Parts: `cmake/package.cmake`, `packaging/make_python.py`, `packaging/hide_home.py`, sources for the LGPL: `packaging/get_sources.py`, tested by `packaging/test_zip.py`;
   commands in `how-to-build.md`. The app finds its files with
   `findProjectRoot()` in `solver_service.cpp` (the folder above the program that has the solver); no path is compiled in.
 - Python: in `ThermalSolver`, `python -m pytest -q -p no:cacheprovider tests/python ../Meshing/tests` with

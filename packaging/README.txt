@@ -16,7 +16,28 @@ then has log files. They contain your model data, but no chat text.
 
 If Windows says that it protected your PC: the program is not signed. "More info" shows the button to run it anyway.
 
-The source code of FEM3D is under the MIT licence, see licenses\FEM3D.txt. The libraries in this package have their own licences,
-which are in the same folder. Gmsh is free software under the GNU General Public License; its source code is at
-https://gmsh.info. Qt is used under the GNU Lesser General Public License, version 3; its source code is at
-https://download.qt.io. Its DLLs in "bin" may be replaced by your own build.
+Licences
+--------
+FEM3D itself is under the MIT licence, see licenses\FEM3D.txt. It uses these libraries, which have their own licences. All texts
+are in the folder licenses.
+
+  Qt 6.12.1                         GNU LGPL, version 3
+  Open CASCADE 8.0.1                GNU LGPL, version 2.1     in "bin"
+  Open CASCADE 8.0.1 for Netgen     GNU LGPL, version 2.1     in "python\bin"
+  Netgen 6.2.2608-150               GNU LGPL, version 2.1
+  Eigen 3.4.0                       MPL, version 2.0
+  Intel oneMKL                      Intel Simplified Software License (only if the folder licenses\IntelMKL exists)
+  Intel OpenMP runtime              Intel End User License Agreement (only if the folder licenses\IntelOpenMP exists)
+  Python, NumPy and others          permissive licences
+
+The source code of the first five is in the file FEM3D-...-sources.zip, which is offered at the same place as this package. The
+projects also publish it:
+  https://download.qt.io/archive/qt/6.12/6.12.1/submodules/
+  https://github.com/Open-Cascade-SAS/OCCT    tag V8_0_1
+  https://github.com/NGSolve/OCCT             commit 72076a2e13dd
+  https://github.com/NGSolve/netgen           commit d2bf6b4bba5b
+  https://gitlab.com/libeigen/eigen           tag 3.4.0
+
+You may replace the DLLs of Qt and Open CASCADE in "bin", and those of Netgen and Open CASCADE in "python", by your own builds, and
+you may reverse engineer FEM3D to debug such changes. This does not include the Intel OpenMP runtime, libiomp5md.dll: you may not
+reverse engineer, decompile or disassemble that file.

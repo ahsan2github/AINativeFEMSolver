@@ -18,7 +18,7 @@
     "All values are SI. Convert mm to m (3 mm = 0.003) and degrees Celsius to kelvin (20 C = 293.15 K) before calling.",
     "Points and vectors are arrays [x, y, z] in m.",
     "Positive heat flux and positive heat flow mean heat going INTO the part.",
-    "Geometry comes from imported files only, two ways. (1) import_cad (STEP, IGES or BREP), then generate_mesh (call generate_mesh again with different sizes to refine the mesh; materials, conditions and sources are kept). (2) load_mesh for a pre-built Gmsh .msh mesh file.",
+    "Geometry comes from imported files only, two ways. (1) import_cad (STEP, IGES or BREP), then generate_mesh (call generate_mesh again with different sizes to refine the mesh; materials, conditions and sources are kept). (2) load_mesh for a pre-built .msh mesh file.",
     "Surface names: after generate_mesh or load_mesh, the surfaces are 'exterior', 'xmin', 'xmax', 'ymin', 'ymax', 'zmin', 'zmax' (aliases 'left', 'right', 'front', 'back', 'bottom', 'top'), CAD faces face_1, face_2, ... (when a CAD file has at most 30 faces), physical surfaces of a loaded mesh, one surface per solid if a part has several, and any surface made with define_surface. Call describe_model to list them.",
     "Surfaces without a boundary condition are insulated (no heat flow).",
     "A steady solve needs at least one fix_temperature or add_convection, otherwise the temperature is undetermined.",
@@ -137,7 +137,7 @@
     {
       "name": "load_mesh",
       "group": "geometry",
-      "description": "Start a new model from a mesh file (Gmsh .msh). Its physical volumes become solids and its physical surfaces become named surfaces.",
+      "description": "Start a new model from a mesh file (.msh). Its physical volumes become solids and its physical surfaces become named surfaces.",
       "parameters": {
         "type": "object",
         "properties": {

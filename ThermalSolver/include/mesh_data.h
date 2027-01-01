@@ -28,7 +28,7 @@ struct FacetSet {
 };
 
 struct MeshData {
-  std::string m_source;       // for the model description, e.g. "gmsh"
+  std::string m_source;       // for the model description, e.g. "netgen"
   std::vector<Point> m_nodes;  // m
   std::vector<CellBlock> m_cells;
   std::vector<FacetSet> m_surfaces;
@@ -49,7 +49,7 @@ struct ImportedMesh {
 // Throws std::invalid_argument if the data is unusable.
 ImportedMesh importMesh(const MeshData& data);
 
-// Reads an ASCII Gmsh file, format 4.1. Physical volumes become solids, physical surfaces named surfaces.
+// Reads an ASCII .msh file, format 4.1. Physical volumes become solids, physical surfaces named surfaces.
 // Coordinates are multiplied by 'scale' (0.001 for a mesh in mm).
 MeshData readMsh(const std::string& path, Real scale = 1);
 

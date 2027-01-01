@@ -5,15 +5,18 @@ need, and their licences into <folder>/licenses. Called by cmake/package.cmake.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import sys
 from importlib import metadata
 from pathlib import Path
 
-PACKAGES = ["jsonschema", "gmsh"]
+PACKAGES = ["jsonschema", "netgen-mesher"]
 # Large or useless parts of the standard library: its tests, the editor, the installer, and Tcl/Tk.
 SKIPPED_LIBRARY = {"test", "idlelib", "tkinter", "turtledemo", "ensurepip", "venv", "site-packages", "__pycache__"}
+# Of Netgen: examples, its own window, and the reader of a file format that FEM3D reads itself.
+SKIPPED_NETGEN = ("share/", "netgen/include/", "netgen/cmake/", "netgen/gui.py", "netgen/libnggui", "netgen/togl", "netgen/read_")
 SKIPPED_DLLS = ("_tkinter", "tcl", "tk", "libtommath", "_test", "python.cat")
 
 
@@ -40,12 +43,15 @@ def copy_package(package: metadata.Distribution, python: Path, licenses: Path) -
     source_site = Path(package.locate_file("")).resolve()
     for file in package.files or []:
         source = Path(package.locate_file(file)).resolve()
-        if not source.is_file() or "__pycache__" in source.parts:
+        if not source.is_file() or "__pycache__" in source.parts or file.suffix == ".lib" or \
+                file.as_posix().startswith(SKIPPED_NETGEN):
             continue
         if source.is_relative_to(source_site):
             target = site / source.relative_to(source_site)
-        elif source.suffix.lower() == ".dll":           # gmsh-*.dll, which gmsh.py also finds next to itself
-            target = site / source.name
+        elif source.suffix.lower() == ".dll":           # OCCT of Netgen, in python/bin. Netgen finds it by this relative path
+            target = Path(os.path.normpath(site / file))
+            if not target.is_relative_to(python):
+                raise SystemExit(f"{source} would be copied outside of {python}")
         elif re.match(r"(licen[sc]e|credits)", source.name, re.IGNORECASE):
             target = licenses / package.name / source.name
         else:                                           # examples, headers, command-line programs
@@ -69,8 +75,9 @@ def main() -> None:
         shutil.copy2(base / name, python / name)
     shutil.copytree(base / "Lib", python / "Lib",
                     ignore=lambda path, names: [name for name in names if name == "__pycache__" or
-                                                (Path(path) == base / "Lib" and
-                                                 (name in SKIPPED_LIBRARY or name.lower().endswith((".dll", ".lib"))))])
+                                                (Path(path) == base / "Lib" and (name in SKIPPED_LIBRARY or
+                                                 # Packages can put their own files here. Only Python's belong in the zip.
+                                                 name.partition(".")[0] not in sys.stdlib_module_names))])
     shutil.copytree(base / "DLLs", python / "DLLs",
                     ignore=lambda _, names: [name for name in names if name.lower().startswith(SKIPPED_DLLS)])
     # With this file Python uses only these folders: no registry, no PYTHONPATH or PYTHONHOME, no packages of the user.
