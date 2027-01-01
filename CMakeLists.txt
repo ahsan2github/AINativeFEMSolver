@@ -16,7 +16,7 @@ if(NOT with_gui)
 endif()
 
 include(cmake/vcpkg.cmake)
-project(FEMi3D VERSION 1.0 LANGUAGES CXX)
+project(FEMi3D VERSION 1.1 LANGUAGES CXX)
 
 if(NOT MSVC)
     message(FATAL_ERROR "The common solution is for MSVC. Configure ThermalSolver or AppCore on their own instead.")
