@@ -51,13 +51,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--package-only", action="store_true", help="use what is in FEM3D-build, built and tested before")
     parser.add_argument("--no-sources", action="store_true", help="only the program, for a trial: do not publish it alone")
-    parser.add_argument("--tag", help="stop if this Git tag is not v<version>")
+    parser.add_argument("--check-tag", metavar="TAG", help="only check that this Git tag is v<version>")
     parser.add_argument("--opengl", type=Path, help="for test_zip.py")
     parser.add_argument("--pictures", type=Path, help="for test_zip.py")
     options = parser.parse_args()
     number = version()
-    if options.tag and options.tag != f"v{number}":
-        sys.exit(f"The tag is {options.tag}, but CMakeLists.txt has version {number}: the tag must be v{number}")
+    if options.check_tag:
+        if options.check_tag != f"v{number}":
+            sys.exit(f"The tag is {options.check_tag}, but CMakeLists.txt has version {number}: the tag must be v{number}")
+        print(f"The tag {options.check_tag} matches the version in CMakeLists.txt")
+        return
 
     program_zip, sources_zip = RELEASE / f"FEM3D-{number}-win64.zip", RELEASE / f"FEM3D-{number}-sources.zip"
     sums = RELEASE / "SHA256SUMS.txt"

@@ -32,6 +32,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # First, so that a wrong tag is reported after seconds, not after the build.
+      - name: Compare the tag with the version in CMakeLists.txt
+        if: github.ref_type == 'tag'
+        run: python packaging/make_release.py --check-tag $env:GITHUB_REF_NAME
+
       # The newest release of aqtinstall (3.3.0) cannot install Qt 6.11 or later on Windows, so a later commit is used.
       - name: Install Qt in C:\Qt
         uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06      # v4.5.0
@@ -124,8 +129,7 @@ jobs:
         if: ${{ !cancelled() && steps.build.conclusion == 'success' }}
         run: |
           $options = @('--package-only', '--opengl', 'C:\Qt\6.12.1\msvc2022_64\bin\opengl32sw.dll', '--pictures', "$env:SHOTS\zip")
-          if ($env:GITHUB_REF_TYPE -eq 'tag') { $options += '--tag', $env:GITHUB_REF_NAME }
-          elseif ($env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') { $options += '--no-sources' }
+          if ($env:GITHUB_REF_TYPE -ne 'tag' -and $env:GITHUB_EVENT_NAME -ne 'workflow_dispatch') { $options += '--no-sources' }
           & "${{ steps.python.outputs.python-path }}" packaging/make_release.py @options
 
       # For the job below, or to try the zip of a run started by hand (at the bottom of the run's page).
@@ -181,4 +185,12 @@ jobs:
 
           `FEM3D-...-sources.zip` is the source code of the LGPL and MPL libraries in the program. You do not need it to run FEM3D.
           END
-          gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --title "FEM3D ${GITHUB_REF_NAME#v}" --notes-file ../notes.md
+          # The release exists already if the tag was made on the Releases page. Its title and text are then kept.
+          if body=$(gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --json body --jq .body); then
+            gh release upload "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --clobber
+            if [ -z "$body" ]; then
+              gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --notes-file ../notes.md
+            fi
+          else
+            gh release create "$GITHUB_REF_NAME" ./* --repo "$GITHUB_REPOSITORY" --verify-tag --title "FEM3D ${GITHUB_REF_NAME#v}" --notes-file ../notes.md
+          fi
