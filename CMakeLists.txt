@@ -1,4 +1,4 @@
-# Everything in one Visual Studio solution, FEM3D-build/FEM3D.sln:
+# Everything in one Visual Studio solution, FEM3D-build/FEMi3D.sln:
 #   cmake -S . -B FEM3D-build -G "Visual Studio 17 2022" -A x64 -DPython_EXECUTABLE=<python.exe>
 # Each part still builds on its own from its own folder. QtGui/build_gui.bat does that for the GUI, with Ninja.
 cmake_minimum_required(VERSION 3.21)
@@ -16,7 +16,7 @@ if(NOT with_gui)
 endif()
 
 include(cmake/vcpkg.cmake)
-project(FEM3D VERSION 1.0 LANGUAGES CXX)
+project(FEMi3D VERSION 1.1 LANGUAGES CXX)
 
 if(NOT MSVC)
     message(FATAL_ERROR "The common solution is for MSVC. Configure ThermalSolver or AppCore on their own instead.")
@@ -73,14 +73,14 @@ if(with_gui)
 
     fem3d_folder(AppCore fem3d_appcore appcore_tests)
     fem3d_folder(PartViewer fem3d_partviewer partviewer_tests)
-    fem3d_folder(QtGui fem3d_workbench fem3d_ui fem3d_uiplugin tst_workbench deploy)
+    fem3d_folder(QtGui femi3d_workbench fem3d_ui fem3d_uiplugin tst_workbench deploy)
     # F5 builds only the started program, not the deploy project that copies the DLLs.
-    foreach(target fem3d_workbench tst_workbench partviewer_tests)
+    foreach(target femi3d_workbench tst_workbench partviewer_tests)
         if(TARGET ${target})
             set_target_properties(${target} PROPERTIES VS_DEBUGGER_ENVIRONMENT "PATH=${FEM3D_QT}/bin;${FEM3D_PACKAGES}/bin;%PATH%")
         endif()
     endforeach()
-    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT fem3d_workbench)
+    set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT femi3d_workbench)
     include(cmake/package.cmake)
 else()
     set_property(DIRECTORY PROPERTY VS_STARTUP_PROJECT fem3d_tests)

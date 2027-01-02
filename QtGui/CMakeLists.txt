@@ -29,16 +29,17 @@ else()
 endif()
 add_subdirectory(qml)
 
-qt_add_executable(fem3d_workbench
+qt_add_executable(femi3d_workbench
     src/main.cpp
+    icons/femi3d.rc
     src/platform/debuglog.h
     src/platform/debuglog.cpp
     src/platform/qtplatform.h
     src/platform/qtplatform.cpp
 )
-set_target_properties(fem3d_workbench PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
-target_include_directories(fem3d_workbench PRIVATE src)
-target_link_libraries(fem3d_workbench PRIVATE
+set_target_properties(femi3d_workbench PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
+target_include_directories(femi3d_workbench PRIVATE src)
+target_link_libraries(femi3d_workbench PRIVATE
     FEM3D::AppCore fem3d_ui fem3d_uiplugin Qt6::Quick Qt6::QuickControls2 Qt6::Network)
 
 option(FEM3D_GUI_TESTS "Build the end-to-end test of the window" ON)
@@ -54,18 +55,18 @@ endif()
 
 # Put the DLLs, plugins and QML modules next to the programs, so that they start with a double click.
 if(MSVC)
-    set(programs $<TARGET_FILE:fem3d_workbench>)
+    set(programs $<TARGET_FILE:femi3d_workbench>)
     if(FEM3D_GUI_TESTS)
         list(APPEND programs $<TARGET_FILE:tst_workbench>)
     endif()
     file(GLOB occt_needs "${FEM3D_PACKAGES}/bin/*.dll")        # used by OCCT's own DLLs
     list(FILTER occt_needs EXCLUDE REGEX "/TK[^/]*$")
     set(stamp "${CMAKE_CURRENT_BINARY_DIR}/deployed_$<CONFIG>.stamp")
-    set(folder $<TARGET_FILE_DIR:fem3d_workbench>)          # Visual Studio has one folder per configuration
+    set(folder $<TARGET_FILE_DIR:femi3d_workbench>)          # Visual Studio has one folder per configuration
     add_custom_command(OUTPUT "${stamp}"
         COMMAND Qt6::windeployqt --release --no-translations --no-compiler-runtime
                 --qmldir "${CMAKE_CURRENT_SOURCE_DIR}/qml" --dir "${folder}" ${programs}
-        COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_RUNTIME_DLLS:fem3d_workbench> ${occt_needs} "${folder}"
+        COMMAND "${CMAKE_COMMAND}" -E copy_if_different $<TARGET_RUNTIME_DLLS:femi3d_workbench> ${occt_needs} "${folder}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
         DEPENDS ${programs}
         COMMAND_EXPAND_LISTS VERBATIM)

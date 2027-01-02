@@ -1,4 +1,4 @@
-# Intel MKL for the PARDISO solver. Optional: without it FEM3D builds with the Eigen solvers only.
+# Intel MKL for the PARDISO solver. Optional: without it FEMi3D builds with the Eigen solvers only.
 #   pip install mkl-static          (also installs the headers and the OpenMP runtime)
 # or an Intel oneAPI installation (MKLROOT, or its standard folder on Windows), or -DFEM3D_MKL_ROOT=<folder with include/ and lib/>.
 # MKL is linked statically, so only the small OpenMP runtime is needed next to the programs on Windows.

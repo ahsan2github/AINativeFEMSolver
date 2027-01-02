@@ -1,0 +1,2 @@
+// The icon of the program file. Windows shows it in Explorer and the taskbar; Qt looks for this name and uses it in the title bar.
+IDI_ICON1 ICON "femi3d.ico"

@@ -1,12 +1,12 @@
-# FEM3D
+# FEMi3D
 
 Heat conduction in 3D parts: a finite element solver in C++ with a Qt workbench and an optional assistant that runs on a local
 language model. For 64-bit Windows.
 
 ## Download
 
-Get `FEM3D-...-win64.zip` from the [Releases page](https://github.com/ahsan2github/AINativeFEMSolver/releases), unpack the whole zip and
-start `bin\fem3d_workbench.exe`. It needs Windows 10 or 11 and a graphics driver with OpenGL 3.3; nothing has to be installed. The
+Get `FEMi3D-...-win64.zip` from the [Releases page](https://github.com/ahsan2github/AINativeFEMSolver/releases), unpack the whole zip and
+start `bin\femi3d_workbench.exe`. It needs Windows 10 or 11 and a graphics driver with OpenGL 3.3; nothing has to be installed. The
 program is not signed: if Windows shows a warning, choose "More info", then "Run anyway". The rest of this page is for building it yourself.
 
 ## What you need
@@ -28,7 +28,7 @@ In PowerShell, in the folder of this repository. The first configure step takes 
 python -m pip install -r requirements.txt
 cmake -S . -B FEM3D-build -G "Visual Studio 17 2022" -A x64 "-DPython_EXECUTABLE=<path of python.exe, with / instead of \>"
 cmake --build FEM3D-build --config Release --parallel
-.\FEM3D-build\QtGui\Release\fem3d_workbench.exe
+.\FEM3D-build\QtGui\Release\femi3d_workbench.exe
 ```
 
 Keep the folder name `FEM3D-build`: the programs look for each other there.
@@ -48,7 +48,7 @@ publishes them on the Releases page. The tag must match the version in `CMakeLis
 
 ## Intel oneMKL (optional)
 
-Without it, FEM3D solves with Eigen. With it, it uses PARDISO, which was about 8 to 14 times faster on a mesh of 32,500 nodes.
+Without it, FEMi3D solves with Eigen. With it, it uses PARDISO, which was about 8 to 14 times faster on a mesh of 32,500 nodes.
 oneMKL is not part of this repository and has its own licence from Intel. Install it in one of these ways:
 
 - the [Intel oneAPI installer](https://www.intel.com/content/www/us/en/developer/tools/oneapi/onemkl-download.html), with the
@@ -61,11 +61,11 @@ Then configure and build again. CMake prints `PARDISO: MKL in ...` if it found o
 ## Netgen
 
 Netgen makes the tetrahedral meshes. It is not part of this repository: `pip install -r requirements.txt` in the build steps gets it.
-FEM3D uses it through its Python interface, in a separate process (`Meshing/python/meshing/netgen_worker.py`).
+FEMi3D uses it through its Python interface, in a separate process (`Meshing/python/meshing/netgen_worker.py`).
 
 ## Licence
 
-The source code of FEM3D is under the [MIT licence](LICENSE). `ThermalSolver/thirdparty/pybind11` is a copy of pybind11 with
+The source code of FEMi3D is under the [MIT licence](LICENSE). `ThermalSolver/thirdparty/pybind11` is a copy of pybind11 with
 [its own licence](ThermalSolver/thirdparty/pybind11/LICENSE). Libraries that you install for the build keep their own licences.
 
 **If you give a built program to others**, other terms than MIT apply:

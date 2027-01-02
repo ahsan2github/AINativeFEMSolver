@@ -1,7 +1,7 @@
-FEM3D: heat conduction in 3D parts
+FEMi3D: heat conduction in 3D parts
 ==================================
 
-Start:   bin\fem3d_workbench.exe
+Start:   bin\femi3d_workbench.exe
 
 Needs 64-bit Windows 10 or 11 and a graphics driver with OpenGL 3.3 or newer. Nothing has to be installed. Unpack the whole
 zip first, into a folder where you may write, such as Documents. Do not start the program from inside the zip.
@@ -11,14 +11,14 @@ Geometry, meshing and the analysis work without it.
 
 Results that you export with only a name, without a folder, are written to the folder ThermalSolver.
 
-If something goes wrong: start  bin\fem3d_workbench.exe --debug  and repeat it. The folder %LOCALAPPDATA%\FEM3D\Workbench\logs
+If something goes wrong: start  bin\femi3d_workbench.exe --debug  and repeat it. The folder %LOCALAPPDATA%\FEMi3D\Workbench\logs
 then has log files. They contain your model data, but no chat text.
 
 If Windows says that it protected your PC: the program is not signed. "More info" shows the button to run it anyway.
 
 Licences
 --------
-FEM3D itself is under the MIT licence, see licenses\FEM3D.txt. It uses these libraries, which have their own licences. All texts
+FEMi3D itself is under the MIT licence, see licenses\FEMi3D.txt. It uses these libraries, which have their own licences. All texts
 are in the folder licenses.
 
   Qt 6.12.1                         GNU LGPL, version 3
@@ -30,7 +30,7 @@ are in the folder licenses.
   Intel OpenMP runtime              Intel End User License Agreement (only if the folder licenses\IntelOpenMP exists)
   Python, NumPy and others          permissive licences
 
-The source code of the first five is in the file FEM3D-...-sources.zip, which is offered at the same place as this package. The
+The source code of the first five is in the file FEMi3D-...-sources.zip, which is offered at the same place as this package. The
 projects also publish it:
   https://download.qt.io/archive/qt/6.12/6.12.1/submodules/
   https://github.com/Open-Cascade-SAS/OCCT    tag V8_0_1
@@ -39,5 +39,5 @@ projects also publish it:
   https://gitlab.com/libeigen/eigen           tag 3.4.0
 
 You may replace the DLLs of Qt and Open CASCADE in "bin", and those of Netgen and Open CASCADE in "python", by your own builds, and
-you may reverse engineer FEM3D to debug such changes. This does not include the Intel OpenMP runtime, libiomp5md.dll: you may not
+you may reverse engineer FEMi3D to debug such changes. This does not include the Intel OpenMP runtime, libiomp5md.dll: you may not
 reverse engineer, decompile or disassemble that file.

@@ -1,4 +1,4 @@
-# FEM3D — handoff notes
+# FEMi3D — handoff notes
 
 This project lives in `FEM3D\ThermalSolver` (called `ComputationalCore` until 2026-12-24) since 2026-12-23; the git repository is the `FEM3D` folder above it.
 All paths in these notes are relative to `ThermalSolver`.
@@ -342,7 +342,7 @@ Path of a mesh: tools (`create_part`, `add_*`, `subtract_*`, `generate_mesh`) ->
 
 ### 7.4b Optional: MCP server so Jan's chat window can drive the solver
 - **Built since then:** `python/mcp_server.py`, without an SDK. Not tested with Jan. The text below is the old plan.
-- Not built. Discussed: no ready-made MCP server fits (FEM3D's tools are custom; generic code-execution servers would
+- Not built. Discussed: no ready-made MCP server fits (FEMi3D's tools are custom; generic code-execution servers would
   bypass the validated schema). Plan: `python/mcp_server.py`, ~50 lines with the official MCP Python SDK
   (`pip install mcp`; check the installed version — SDK v2 reportedly removed `mcp.server.fastmcp`), using the
   low-level server API: list_tools -> `runner.tools()` schemas, call_tool -> `runner.call()`. Jan launches it over

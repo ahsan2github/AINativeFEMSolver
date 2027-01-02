@@ -105,7 +105,7 @@ def file_errors(files: set[str], root: Path, needed: list[str]) -> list[str]:
 # Parts of Qt that are under the GPL, not the LGPL.
 GPL_QT = re.compile(r"(Qt6|qmldbg_)?(Quick3D|Charts|DataVisualization|Graphs|Lottie|NetworkAuth|QuickTimeline|ShaderTools|VirtualKeyboard|"
                     r"WaylandCompositor|HttpServer)", re.IGNORECASE)
-LICENCES = ["FEM3D.txt", "Python.txt", "opencascade.txt", "Qt/LGPL-3.0-only.txt", "Qt/GPL-3.0-only.txt", "Qt/qtbase-6.12.1.spdx",
+LICENCES = ["FEMi3D.txt", "Python.txt", "opencascade.txt", "Qt/LGPL-3.0-only.txt", "Qt/GPL-3.0-only.txt", "Qt/qtbase-6.12.1.spdx",
              "netgen-mesher/LICENSE", "nanobind.txt", "netgen_occt/LICENSE_LGPL_21.txt",
             "numpy/LICENSE.txt"]
 
@@ -121,7 +121,7 @@ def content_errors(root: Path) -> list[str]:
             continue
         name = file.relative_to(root)
         if "gmsh" in file.name.lower():
-            errors.append(f"named after Gmsh, which is not part of FEM3D: {name}")
+            errors.append(f"named after Gmsh, which is not part of FEMi3D: {name}")
         if name.parts[0] == "bin" and (GPL_QT.match(file.name) or file.name.lower() == "qmldbg_quick3dprofiler.dll"):
             errors.append(f"part of Qt under the GPL: {name}")
         if personal and user.search(file.read_bytes()):
@@ -140,7 +140,7 @@ def main() -> int:
     options = parser.parse_args()
     errors = []
     # The space and the umlaut are on purpose: users have such folders.
-    with tempfile.TemporaryDirectory(prefix="FEM3D Prüfung ", ignore_cleanup_errors=True) as name:
+    with tempfile.TemporaryDirectory(prefix="FEMi3D Prüfung ", ignore_cleanup_errors=True) as name:
         folder = Path(name).resolve()
         home = folder / "home"
         home.mkdir()
@@ -153,10 +153,10 @@ def main() -> int:
             shutil.copy2(options.opengl, programs / "opengl32.dll")
         environment = bare_environment(home)
 
-        code, files = run([str(programs / "fem3d_workbench.exe")], root, environment, WORKBENCH_SECONDS)
+        code, files = run([str(programs / "femi3d_workbench.exe")], root, environment, WORKBENCH_SECONDS)
         if code is not None:
             errors.append(f"the workbench ended by itself with code {code}")
-        errors += file_errors(files, root, ["fem3d_workbench.exe", "python.exe", "pyfem3d", "msvcp140.dll"])
+        errors += file_errors(files, root, ["femi3d_workbench.exe", "python.exe", "pyfem3d", "msvcp140.dll"])
         print(f"Workbench: {len(files)} files loaded", flush=True)
 
         python = [str(root / "python" / "python.exe"), "-c", ANALYSIS, str(root / "ThermalSolver" / "python")]

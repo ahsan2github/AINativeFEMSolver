@@ -135,12 +135,12 @@ private:
   Json m_history = Json::array();
 };
 
-// The FEM3D folder, which contains the solver and the mesher: 'stored' (from the settings) if the solver is there, else the
+// The FEMi3D folder, which contains the solver and the mesher: 'stored' (from the settings) if the solver is there, else the
 // nearest folder above the program that has it. That is the unpacked zip, or the source folder if the program was built in
 // FEM3D-build. Without any, 'stored'.
 std::string findProjectRoot(const std::string& stored, const std::string& programFolder);
 
-// How to start the solver process in the FEM3D folder 'root'. An empty 'python' means: the interpreter the solver module was
+// How to start the solver process in the FEMi3D folder 'root'. An empty 'python' means: the interpreter the solver module was
 // built for, which is the only one that can load it. In the unpacked zip that is root/python/python.exe, for a developer it is
 // read from the solver's CMake cache.
 ProcessSpec solverServer(const std::string& root, const std::string& python = {});

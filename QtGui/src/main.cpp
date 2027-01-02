@@ -1,3 +1,6 @@
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QFont>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -15,14 +18,24 @@
 #include "viewmodels/geometryviewmodel.h"
 #include "viewmodels/settingsviewmodel.h"
 
+// The program was called FEM3D until 2026-12-31: take over the settings from then, once.
+static void copyOldSettings()
+{
+    const QFileInfo settings(QSettings().fileName());
+    const QString old = settings.absolutePath() + "/../FEM3D/" + settings.fileName();
+    if (!settings.exists() && QFile::exists(old) && QDir().mkpath(settings.absolutePath()))
+        QFile::copy(old, settings.absoluteFilePath());
+}
+
 // Composition root: the only place that knows both the core and its Qt side.
 int main(int argc, char *argv[])
 {
     QGuiApplication app(argc, argv);
-    QGuiApplication::setOrganizationName("FEM3D");
+    QGuiApplication::setOrganizationName("FEMi3D");
     QGuiApplication::setApplicationName("Workbench");
     // A file, not the registry: if it cannot be written, the settings still work until the program ends.
     QSettings::setDefaultFormat(QSettings::IniFormat);
+    copyOldSettings();
     QQuickStyle::setStyle("Fusion");
     QFont uiFont(QStringLiteral("Segoe UI"));
     uiFont.setPixelSize(13);

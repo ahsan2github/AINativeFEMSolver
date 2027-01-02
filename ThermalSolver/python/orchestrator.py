@@ -1,4 +1,4 @@
-"""The chat loop: a local LLM solves a plain-language heat problem by calling the FEM3D tools.
+"""The chat loop: a local LLM solves a plain-language heat problem by calling the FEMi3D tools.
 
 The workbench uses Orchestrator through server.py. From the command line:
     python python/orchestrator.py "Import tests/python/data/welded-bracket.step ..."  # Jan on localhost:1337
@@ -35,7 +35,7 @@ DEFAULT_BASE_URL = "http://localhost:1337/v1"   # Jan's local API server
 RUNS_DIR = ROOT / "runs"
 MAX_TURNS = 40
 
-INSTRUCTIONS = """You are a simulation engineer working inside a desktop application. You solve the user's problem ONLY by calling the FEM3D tools; never estimate a result yourself.
+INSTRUCTIONS = """You are a simulation engineer working inside a desktop application. You solve the user's problem ONLY by calling the FEMi3D tools; never estimate a result yourself.
 Rules:
 - Convert every quantity to SI before calling a tool (3 mm = 0.003 m, 20 degC = 293.15 K, 2 kW = 2000 W).
 - Call the tools in the typical order. Geometry must come from an imported CAD file (import_cad + generate_mesh) or mesh file (load_mesh); custom geometry cannot be built from scratch. After meshing or loading a mesh, call describe_model to learn the exact surface names; use only those names.

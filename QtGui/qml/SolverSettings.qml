@@ -134,7 +134,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 4
                         Text {
-                            text: qsTr("FEM3D folder")
+                            text: qsTr("FEMi3D folder")
                             color: Theme.text
                             font.pixelSize: Theme.small
                             font.weight: Font.Medium
